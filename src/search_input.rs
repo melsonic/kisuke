@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use crate::theme::{GRAY_700, Theme};
+use crate::zoom::ui_px;
 
 pub struct SearchInput {
     text: String,
@@ -278,7 +279,7 @@ impl Render for SearchInput {
         let view = cx.entity();
         let paint = view.clone();
         let field = div()
-            .id("challenge-search-text")
+            .id("lab-search-text")
             .track_focus(&self.focus)
             .cursor(CursorStyle::IBeam)
             .on_key_down(cx.listener(Self::key_down))
@@ -318,9 +319,11 @@ impl Render for SearchInput {
                 canvas(
                     |bounds, _, _| bounds.origin,
                     move |_, origin, window, _| {
-                        let at = |x, y| origin + point(px(x), px(y));
-                        let radii = point(px(4.5), px(4.5));
-                        let mut icon = PathBuilder::stroke(px(1.5));
+                        let rem = window.rem_size();
+                        let scaled = |value| ui_px(value).to_pixels(rem);
+                        let at = |x, y| origin + point(scaled(x), scaled(y));
+                        let radii = point(scaled(4.5), scaled(4.5));
+                        let mut icon = PathBuilder::stroke(scaled(1.5));
                         icon.move_to(at(11., 6.5));
                         icon.arc_to(radii, px(0.), false, true, at(2., 6.5));
                         icon.arc_to(radii, px(0.), false, true, at(11., 6.5));
@@ -331,7 +334,7 @@ impl Render for SearchInput {
                         }
                     },
                 )
-                .size(px(16.))
+                .size(ui_px(16.))
                 .flex_none(),
             )
             .child(
@@ -340,7 +343,7 @@ impl Render for SearchInput {
                         let field = view.read(cx);
                         let placeholder = field.text.is_empty();
                         let text: SharedString = if placeholder {
-                            "Search challenges…".into()
+                            "Search labs…".into()
                         } else {
                             field.text.clone().into()
                         };
@@ -382,7 +385,9 @@ impl Render for SearchInput {
                             &runs,
                             None,
                         );
-                        let offset = (line.x_for_index(field.caret) - bounds.size.width + px(2.))
+                        let caret_padding = ui_px(2.).to_pixels(window.rem_size());
+                        let offset = (line.x_for_index(field.caret) - bounds.size.width
+                            + caret_padding)
                             .max(px(0.));
                         (line, offset, field.caret, selection)
                     },
@@ -393,29 +398,32 @@ impl Render for SearchInput {
                             cx,
                         );
                         let origin = bounds.origin - point(offset, px(0.));
+                        let rem = window.rem_size();
+                        let scaled = |value| ui_px(value).to_pixels(rem);
                         window.with_content_mask(Some(ContentMask { bounds }), |window| {
                             if focused && !selection.is_empty() {
                                 let first = line.x_for_index(selection.start);
                                 let second = line.x_for_index(selection.end);
                                 window.paint_quad(fill(
                                     Bounds::new(
-                                        origin + point(first.min(second), px(7.)),
-                                        size((second - first).abs(), px(20.)),
+                                        origin + point(first.min(second), scaled(7.)),
+                                        size((second - first).abs(), scaled(20.)),
                                     ),
                                     rgb(palette.text),
                                 ));
                             }
-                            let _ = line.paint(origin, px(34.), window, cx);
+                            let _ = line.paint(origin, bounds.size.height, window, cx);
                             if focused && selection.is_empty() {
                                 window.paint_quad(fill(
                                     Bounds::new(
-                                        origin + point(line.x_for_index(caret), px(8.)),
-                                        size(px(1.), px(18.)),
+                                        origin + point(line.x_for_index(caret), scaled(8.)),
+                                        size(px(1.), scaled(18.)),
                                     ),
                                     rgb(palette.text),
                                 ));
                             }
                         });
+                        // Cache hit testing and IME geometry without invalidating the view.
                         paint.update(cx, |field, _| field.layout = Some((line, bounds, offset)));
                     },
                 )
@@ -425,8 +433,8 @@ impl Render for SearchInput {
             );
 
         div()
-            .id("challenge-search")
-            .h(px(36.))
+            .id("lab-search")
+            .h(ui_px(36.))
             .px_3()
             .relative()
             .flex()
@@ -446,8 +454,8 @@ impl Render for SearchInput {
                 input.child(
                     div()
                         .absolute()
-                        .inset(px(-5.))
-                        .rounded(px(10.))
+                        .inset(ui_px(-5.))
+                        .rounded(ui_px(10.))
                         .border_4()
                         .border_color(rgba(palette.input_focus_ring)),
                 )
@@ -464,9 +472,9 @@ impl Render for SearchInput {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .size(px(24.))
+                        .size(ui_px(24.))
                         .rounded_full()
-                        .text_size(px(18.))
+                        .text_size(ui_px(18.))
                         .text_color(rgb(palette.muted))
                         .cursor(CursorStyle::PointingHand)
                         .hover(|style| style.bg(rgb(palette.hover)).text_color(rgb(palette.text)))

@@ -6,6 +6,7 @@ DefaultDirName={localappdata}\DevLab\bin
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=..\assets\kisuke.ico
 UninstallDisplayIcon={app}\devlab.exe
 DisableStartupPrompt=yes
 DisableProgramGroupPage=yes

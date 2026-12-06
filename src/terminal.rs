@@ -6,16 +6,18 @@ use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::term::{Config, Term, TermMode, cell::Flags, color::Colors};
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Processor, Rgb};
 use gpui::{
-    App, Bounds, Font, Hsla, Keystroke, Pixels, SharedString, TextRun, Window, fill, font, point,
-    px, rgb, size,
+    App, Bounds, Font, Hsla, Keystroke, Pixels, Rems, SharedString, Size, TextRun, Window, fill,
+    font, point, px, rgb, size,
 };
 use tokio::sync::mpsc::Sender;
 
 use crate::docker::{ShellInput, TerminalSize};
 
 use crate::theme::{TerminalPalette, Theme};
-const FONT_SIZE: Pixels = px(14.0);
-pub const ROW_HEIGHT: Pixels = px(21.0);
+use crate::zoom::{BASE_REM_PIXELS, ui_px};
+
+const FONT_SIZE: Rems = ui_px(14.0);
+pub const ROW_HEIGHT: Rems = ui_px(21.0);
 
 impl Dimensions for TerminalSize {
     fn total_lines(&self) -> usize {
@@ -48,7 +50,7 @@ pub struct Terminal {
     parser: Processor,
     input: Option<Sender<ShellInput>>,
     size: TerminalSize,
-    cell_width: Pixels,
+    cell_size: Size<Pixels>,
 }
 
 impl Terminal {
@@ -65,17 +67,21 @@ impl Terminal {
         .into_iter()
         .find(|family| installed.iter().any(|name| name == family))
         .unwrap_or("monospace");
+        Self::with_font(theme, font(family))
+    }
+
+    fn with_font(theme: Theme, font: Font) -> Self {
         let size = TerminalSize { cols: 80, rows: 24 };
         let listener = TerminalEvents::default();
         Self {
             theme,
             model: Term::new(Config::default(), &size, listener.clone()),
-            font: font(family),
+            font,
             listener,
             parser: Processor::new(),
             input: None,
             size,
-            cell_width: px(8.0),
+            cell_size: Size::new(px(8.0), ROW_HEIGHT.to_pixels(px(BASE_REM_PIXELS))),
         }
     }
 
@@ -116,8 +122,8 @@ impl Terminal {
                 Event::TextAreaSizeRequest(format) => format(WindowSize {
                     num_lines: self.size.rows,
                     num_cols: self.size.cols,
-                    cell_width: self.cell_width.to_f64().round() as u16,
-                    cell_height: ROW_HEIGHT.to_f64() as u16,
+                    cell_width: self.cell_size.width.to_f64().round() as u16,
+                    cell_height: self.cell_size.height.to_f64().round() as u16,
                 }),
                 Event::ColorRequest(index, format) => {
                     let color = indexed_color(index, self.model.colors(), self.theme.terminal());
@@ -129,8 +135,8 @@ impl Terminal {
         }
     }
 
-    pub fn resize(&mut self, size: TerminalSize, cell_width: Pixels) {
-        self.cell_width = cell_width;
+    pub fn resize(&mut self, size: TerminalSize, cell_size: Size<Pixels>) {
+        self.cell_size = cell_size;
         if self.size == size {
             return;
         }
@@ -168,7 +174,7 @@ impl Terminal {
         self.model.scroll_display(Scroll::Delta(lines));
     }
 
-    pub fn measure(&self, window: &Window, bounds: Bounds<Pixels>) -> (TerminalSize, Pixels) {
+    pub fn measure(&self, window: &Window, bounds: Bounds<Pixels>) -> (TerminalSize, Size<Pixels>) {
         let cell_width = layout(
             window,
             &self.font,
@@ -177,9 +183,10 @@ impl Terminal {
         )
         .width
         .max(px(1.));
+        let row_height = ROW_HEIGHT.to_pixels(window.rem_size());
         let cols = (bounds.size.width / cell_width).floor().clamp(2.0, 400.0) as u16;
-        let rows = (bounds.size.height / ROW_HEIGHT).floor().clamp(1.0, 150.0) as u16;
-        (TerminalSize { cols, rows }, cell_width)
+        let rows = (bounds.size.height / row_height).floor().clamp(1.0, 150.0) as u16;
+        (TerminalSize { cols, rows }, size(cell_width, row_height))
     }
 
     pub fn background(&self) -> Hsla {
@@ -275,7 +282,7 @@ impl Terminal {
             background,
             segments,
             font: self.font.clone(),
-            cell_width: self.cell_width,
+            cell_size: self.cell_size,
             cursor: match cursor_shape {
                 CursorShape::Hidden | CursorShape::Block => None,
                 shape => Some(Cursor {
@@ -289,8 +296,8 @@ impl Terminal {
         }
     }
 
-    pub fn geometry_differs(&self, size: TerminalSize, width: Pixels) -> bool {
-        self.size != size || self.cell_width != width
+    pub fn geometry_differs(&self, size: TerminalSize, cell_size: Size<Pixels>) -> bool {
+        self.size != size || self.cell_size != cell_size
     }
 }
 
@@ -298,39 +305,40 @@ pub struct TerminalFrame {
     background: Hsla,
     segments: Vec<Segment>,
     font: Font,
-    cell_width: Pixels,
+    cell_size: Size<Pixels>,
     cursor: Option<Cursor>,
 }
 
 impl TerminalFrame {
     pub fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let Size {
+            width: cell_width,
+            height: row_height,
+        } = self.cell_size;
         for segment in self.segments {
-            let origin = bounds.origin
-                + point(
-                    self.cell_width * segment.col,
-                    ROW_HEIGHT * segment.row as f32,
-                );
+            let origin =
+                bounds.origin + point(cell_width * segment.col, row_height * segment.row as f32);
             if segment.bg != self.background {
                 window.paint_quad(fill(
-                    Bounds::new(origin, size(self.cell_width * segment.width, ROW_HEIGHT)),
+                    Bounds::new(origin, size(cell_width * segment.width, row_height)),
                     segment.bg,
                 ));
             }
             if !segment.text.trim().is_empty() {
                 let _ = layout(window, &self.font, segment.text, segment.fg)
-                    .paint(origin, ROW_HEIGHT, window, cx);
+                    .paint(origin, row_height, window, cx);
             }
         }
 
         if let Some(cursor) = self.cursor {
             let origin =
-                bounds.origin + point(self.cell_width * cursor.col, ROW_HEIGHT * cursor.row as f32);
-            let width = self.cell_width * cursor.width;
-            let stroke = px(2.);
-            let bottom = origin + point(px(0.), ROW_HEIGHT - stroke);
+                bounds.origin + point(cell_width * cursor.col, row_height * cursor.row as f32);
+            let width = cell_width * cursor.width;
+            let stroke = ui_px(2.).to_pixels(window.rem_size());
+            let bottom = origin + point(px(0.), row_height - stroke);
             if matches!(cursor.shape, CursorShape::Beam | CursorShape::HollowBlock) {
                 window.paint_quad(fill(
-                    Bounds::new(origin, size(stroke, ROW_HEIGHT)),
+                    Bounds::new(origin, size(stroke, row_height)),
                     cursor.color,
                 ));
             }
@@ -345,7 +353,7 @@ impl TerminalFrame {
                 window.paint_quad(fill(
                     Bounds::new(
                         origin + point(width - stroke, px(0.)),
-                        size(stroke, ROW_HEIGHT),
+                        size(stroke, row_height),
                     ),
                     cursor.color,
                 ));
@@ -380,9 +388,12 @@ fn layout(window: &Window, font: &Font, text: String, color: Hsla) -> gpui::Shap
         underline: None,
         strikethrough: None,
     };
-    window
-        .text_system()
-        .shape_line(text.into(), FONT_SIZE, &[run], None)
+    window.text_system().shape_line(
+        text.into(),
+        FONT_SIZE.to_pixels(window.rem_size()),
+        &[run],
+        None,
+    )
 }
 
 fn key_bytes(key: &Keystroke, app_cursor: bool) -> Option<Vec<u8>> {
@@ -491,6 +502,36 @@ fn indexed_color(index: usize, colors: &Colors, palette: &TerminalPalette) -> Rg
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_resize_settles_and_only_sends_grid_changes_to_the_pty() {
+        let mut terminal = Terminal::with_font(Theme::Dark, font("monospace"));
+        let (input, mut commands) = tokio::sync::mpsc::channel(8);
+        terminal.attach(input);
+        assert!(matches!(commands.try_recv(), Ok(ShellInput::Resize(_))));
+
+        let grid = terminal.size();
+        let cell_size = size(px(9.), px(23.1));
+        assert!(terminal.geometry_differs(grid, cell_size));
+        terminal.resize(grid, cell_size);
+        assert!(!terminal.geometry_differs(grid, cell_size));
+        assert_eq!(terminal.frame(false).cell_size, cell_size);
+        assert!(matches!(
+            commands.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+        ));
+
+        let grid = TerminalSize { cols: 72, rows: 20 };
+        assert!(terminal.geometry_differs(grid, cell_size));
+        terminal.resize(grid, cell_size);
+        assert!(!terminal.geometry_differs(grid, cell_size));
+        assert!(matches!(commands.try_recv(), Ok(ShellInput::Resize(sent)) if sent == grid));
+        terminal.resize(grid, cell_size);
+        assert!(matches!(
+            commands.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+        ));
+    }
 
     #[test]
     fn terminal_color_overrides_take_precedence_until_reset() {

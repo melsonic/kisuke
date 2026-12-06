@@ -1,12 +1,13 @@
 use gpui::{
-    Context, CursorStyle, Div, FontWeight, PathBuilder, SharedString, Stateful, canvas, div, point,
-    prelude::*, px, relative, rgb,
+    Context, CursorStyle, Div, FontWeight, ImageSource, PathBuilder, Resource, SharedString,
+    Stateful, canvas, div, img, point, prelude::*, relative, rgb,
 };
 
-use super::{Desktop, button, difficulty_tag, filter_tab};
+use super::{Desktop, LOGO_ASSET, button, difficulty_tag, filter_tab};
 use crate::lab::{Difficulty, Lab};
 use crate::session::DockerStatus;
 use crate::theme::Theme;
+use crate::zoom::{ZoomChange, ui_px};
 
 // Each stroke is drawn on the same 16 px grid as the search icon.
 fn section_icon(section: Option<&str>, color: u32) -> impl IntoElement {
@@ -52,10 +53,15 @@ fn section_icon(section: Option<&str>, color: u32) -> impl IntoElement {
     canvas(
         |bounds, _, _| bounds.origin,
         move |_, origin, window, _| {
-            let mut path = PathBuilder::stroke(px(1.4));
+            let rem = window.rem_size();
+            let mut path = PathBuilder::stroke(ui_px(1.4).to_pixels(rem));
             for stroke in strokes {
                 for (index, &(x, y)) in stroke.iter().enumerate() {
-                    let vertex = origin + point(px(x.into()), px(y.into()));
+                    let vertex = origin
+                        + point(
+                            ui_px(x.into()).to_pixels(rem),
+                            ui_px(y.into()).to_pixels(rem),
+                        );
                     if index == 0 {
                         path.move_to(vertex);
                     } else {
@@ -68,7 +74,7 @@ fn section_icon(section: Option<&str>, color: u32) -> impl IntoElement {
             }
         },
     )
-    .size(px(16.))
+    .size(ui_px(16.))
     .flex_none()
 }
 
@@ -84,13 +90,15 @@ impl Desktop {
                 "installed · Reopen Kisuke"
             };
             div()
-                .text_size(px(12.))
+                .min_w_0()
+                .truncate()
+                .text_size(ui_px(12.))
                 .text_color(rgb(colors.success))
                 .child(SharedString::from(format!("v{version} {message}")))
         });
         div()
             .flex_none()
-            .h(px(56.))
+            .h(ui_px(56.))
             .pr_6()
             .flex()
             .items_center()
@@ -100,10 +108,11 @@ impl Desktop {
             .child(
                 div()
                     .flex()
+                    .flex_none()
                     .items_center()
                     .child(
                         div()
-                            .w(px(SIDEBAR_WIDTH))
+                            .w(ui_px(SIDEBAR_WIDTH))
                             .pl_6()
                             .border_r_1()
                             .border_color(rgb(colors.border))
@@ -111,21 +120,13 @@ impl Desktop {
                             .items_center()
                             .gap_2()
                             .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(px(30.))
-                                    .rounded_md()
-                                    .bg(rgb(colors.text))
-                                    .text_color(rgb(colors.canvas))
-                                    .font_family("Geist Mono")
-                                    .text_size(px(12.))
-                                    .child(">_"),
+                                img(ImageSource::Resource(Resource::Embedded(LOGO_ASSET.into())))
+                                    .size(ui_px(30.))
+                                    .flex_none(),
                             )
                             .child(
                                 div()
-                                    .text_size(px(16.))
+                                    .text_size(ui_px(16.))
                                     .font_weight(FontWeight::BOLD)
                                     .child("Kisuke"),
                             ),
@@ -150,12 +151,13 @@ impl Desktop {
                                         cx.notify();
                                     }))
                             })
-                            .child("Challenges"),
+                            .child("Labs"),
                     ),
             )
             .child(
                 div()
                     .flex()
+                    .min_w_0()
                     .items_center()
                     .gap_3()
                     .children(update_notice)
@@ -164,6 +166,7 @@ impl Desktop {
                         |row| {
                             row.child(
                                 button(colors, "resume-lab", "Return to lab", true, false)
+                                    .flex_none()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.browsing = false;
                                         cx.notify();
@@ -171,9 +174,11 @@ impl Desktop {
                             )
                         },
                     )
+                    .child(self.zoom_controls(cx))
                     .child(
                         div()
                             .flex()
+                            .flex_none()
                             .rounded_full()
                             .border_1()
                             .border_color(rgb(colors.border))
@@ -181,7 +186,7 @@ impl Desktop {
                                 let selected = self.theme == theme;
                                 div()
                                     .id(("theme", index))
-                                    .h(px(32.))
+                                    .h(ui_px(32.))
                                     .px_3()
                                     .flex()
                                     .items_center()
@@ -192,7 +197,7 @@ impl Desktop {
                                     } else {
                                         colors.canvas
                                     }))
-                                    .text_size(px(12.))
+                                    .text_size(ui_px(12.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(if selected {
                                         colors.canvas
@@ -212,6 +217,35 @@ impl Desktop {
                             })),
                     ),
             )
+    }
+
+    fn zoom_controls(&self, cx: &Context<Self>) -> Div {
+        let colors = self.theme.palette();
+        div().flex().flex_none().gap_1().children(
+            [
+                (ZoomChange::Out, "zoom-out", "−".into(), 32.),
+                (
+                    ZoomChange::Reset,
+                    "zoom-reset",
+                    format!("{}%", self.zoom),
+                    58.,
+                ),
+                (ZoomChange::In, "zoom-in", "+".into(), 32.),
+            ]
+            .into_iter()
+            .map(|(change, id, label, width)| {
+                let enabled = change.percent(self.zoom) != self.zoom;
+                button(colors, id, label, enabled, false)
+                    .h(ui_px(32.))
+                    .w(ui_px(width))
+                    .px_0()
+                    .when(enabled, |control| {
+                        control.on_click(cx.listener(move |this, _, window, cx| {
+                            this.change_zoom(change, window, cx);
+                        }))
+                    })
+            }),
+        )
     }
 
     pub(super) fn browse(&self, cx: &Context<Self>) -> Div {
@@ -267,11 +301,11 @@ impl Desktop {
                                     .gap_3()
                                     .child(
                                         div()
-                                            .text_size(px(32.))
-                                            .line_height(px(40.))
+                                            .text_size(ui_px(32.))
+                                            .line_height(ui_px(40.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .child(section.map_or_else(
-                                                || SharedString::from("All challenges"),
+                                                || SharedString::from("All labs"),
                                                 |section| SharedString::from(section.title.clone()),
                                             )),
                                     )
@@ -355,18 +389,18 @@ impl Desktop {
                             .overflow_y_scroll()
                             .track_scroll(&self.catalog_scroll)
                             .bg(rgb(colors.surface))
-                            .px(px(7.))
+                            .px(ui_px(7.))
                             .py_4()
                             .child(
                                 div()
-                                    .px(px(17.))
+                                    .px(ui_px(17.))
                                     .pb_3()
-                                    .text_size(px(13.))
+                                    .text_size(ui_px(13.))
                                     .text_color(rgb(colors.muted))
                                     .child(if labs.len() == total {
-                                        format!("{total} challenges")
+                                        format!("{total} labs")
                                     } else {
-                                        format!("{} of {total} challenges", labs.len())
+                                        format!("{} of {total} labs", labs.len())
                                     }),
                             )
                             .when(labs.is_empty(), |panel| {
@@ -386,7 +420,7 @@ impl Desktop {
                                         .child(
                                             div()
                                                 .font_weight(FontWeight::SEMIBOLD)
-                                                .child("No matching challenges"),
+                                                .child("No matching labs"),
                                         )
                                         .child(
                                             div().text_color(rgb(colors.muted)).child(
@@ -405,7 +439,7 @@ impl Desktop {
                                         .bg(rgb(colors.canvas))
                                         .children(labs.into_iter().enumerate().map(
                                             |(row, (index, lab))| {
-                                                self.challenge_row(index, lab, row > 0, cx)
+                                                self.lab_row(index, lab, row > 0, cx)
                                             },
                                         )),
                                 )
@@ -422,12 +456,12 @@ impl Desktop {
                 .flex()
                 .items_center()
                 .gap_2()
-                .text_size(px(12.))
+                .text_size(ui_px(12.))
                 .text_color(rgb(colors.success))
-                .child(div().size(px(6.)).rounded_full().bg(rgb(colors.success)))
+                .child(div().size(ui_px(6.)).rounded_full().bg(rgb(colors.success)))
                 .child("Docker ready"),
             DockerStatus::Checking => div()
-                .text_size(px(12.))
+                .text_size(ui_px(12.))
                 .text_color(rgb(colors.muted))
                 .child("Checking Docker…"),
             DockerStatus::Unavailable(error) => {
@@ -462,7 +496,7 @@ impl Desktop {
                             .child(div().text_color(rgb(colors.muted)).child(instructions))
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(ui_px(11.))
                                     .text_color(rgb(colors.muted))
                                     .child(error.clone()),
                             ),
@@ -503,7 +537,7 @@ impl Desktop {
         let total = self.labs.len();
 
         div()
-            .w(px(SIDEBAR_WIDTH))
+            .w(ui_px(SIDEBAR_WIDTH))
             .flex_none()
             .flex()
             .flex_col()
@@ -520,13 +554,13 @@ impl Desktop {
                         div()
                             .px_2()
                             .pb_3()
-                            .text_size(px(12.))
+                            .text_size(ui_px(12.))
                             .text_color(rgb(colors.muted))
                             .font_weight(FontWeight::MEDIUM)
                             .child("Sections"),
                     )
                     .children(
-                        std::iter::once((None, "All challenges", total))
+                        std::iter::once((None, "All labs", total))
                             .chain(self.sections.iter().enumerate().map(|(index, section)| {
                                 (
                                     Some(index),
@@ -542,7 +576,7 @@ impl Desktop {
                                     .items_center()
                                     .gap_2()
                                     .px_2()
-                                    .h(px(40.))
+                                    .h(ui_px(40.))
                                     .rounded_md()
                                     .bg(rgb(if selected {
                                         colors.selected
@@ -577,7 +611,7 @@ impl Desktop {
                                         div()
                                             .flex_none()
                                             .font_family("Geist Mono")
-                                            .text_size(px(11.))
+                                            .text_size(ui_px(11.))
                                             .text_color(rgb(colors.muted))
                                             .child(count.to_string()),
                                     )
@@ -600,7 +634,7 @@ impl Desktop {
                             .child(
                                 div()
                                     .font_family("Geist Mono")
-                                    .text_size(px(12.))
+                                    .text_size(ui_px(12.))
                                     .text_color(rgb(colors.muted))
                                     .child(format!("{completed} / {total}")),
                             ),
@@ -608,7 +642,7 @@ impl Desktop {
                     .child(
                         div()
                             .mt_3()
-                            .h(px(4.))
+                            .h(ui_px(4.))
                             .rounded_full()
                             .bg(rgb(colors.selected))
                             .child(
@@ -623,7 +657,7 @@ impl Desktop {
                         sidebar.child(
                             div()
                                 .mt_3()
-                                .text_size(px(12.))
+                                .text_size(ui_px(12.))
                                 .text_color(rgb(colors.muted))
                                 .child("Stop the active lab to start another."),
                         )
@@ -631,7 +665,7 @@ impl Desktop {
             )
     }
 
-    fn challenge_row(
+    fn lab_row(
         &self,
         index: usize,
         lab: &Lab,
@@ -647,9 +681,9 @@ impl Desktop {
             .find(|section| section.id == lab.section);
 
         div()
-            .id(("open-challenge", index))
-            .group("challenge-row")
-            .min_h(px(76.))
+            .id(("open-lab", index))
+            .group("lab-row")
+            .min_h(ui_px(76.))
             .flex()
             .items_center()
             .gap_4()
@@ -684,20 +718,20 @@ impl Desktop {
                     .gap_1()
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(ui_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(SharedString::from(lab.title.clone())),
                     )
                     .child(
                         div()
-                            .line_height(px(20.))
+                            .line_height(ui_px(20.))
                             .text_color(rgb(colors.muted))
                             .child(SharedString::from(lab.summary.clone())),
                     ),
             )
             .child(
                 div()
-                    .w(px(if self.section.is_none() { 208. } else { 136. }))
+                    .w(ui_px(if self.section.is_none() { 208. } else { 136. }))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -706,7 +740,7 @@ impl Desktop {
                     .when(self.section.is_none(), |tags| {
                         tags.children(section.map(|section| {
                             div()
-                                .text_size(px(11.))
+                                .text_size(ui_px(11.))
                                 .text_color(rgb(colors.muted))
                                 .child(SharedString::from(section.title.clone()))
                         }))
@@ -714,7 +748,7 @@ impl Desktop {
                     .when(self.completed.contains(&lab.id), |tag| {
                         tag.child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(ui_px(11.))
                                 .text_color(rgb(colors.success))
                                 .child("Completed"),
                         )
@@ -722,13 +756,13 @@ impl Desktop {
             )
             .child(
                 div()
-                    .w(px(64.))
+                    .w(ui_px(64.))
                     .flex_none()
                     .text_right()
-                    .text_size(px(12.))
+                    .text_size(ui_px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(if current { colors.text } else { colors.muted }))
-                    .group_hover("challenge-row", |style| style.text_color(rgb(colors.text)))
+                    .group_hover("lab-row", |style| style.text_color(rgb(colors.text)))
                     .when(available, |action| {
                         action.child(if current { "Resume →" } else { "Open →" })
                     }),

@@ -103,14 +103,11 @@ pub fn catalog() -> Result<Catalog> {
     let sections_asset = Assets::get("sections.json").context("Missing catalog sections")?;
     let sections: Vec<Section> =
         serde_json::from_slice(&sections_asset.data).context("Could not read catalog sections")?;
-    let labs_asset = Assets::get("challenges.json").context("Missing challenge catalog")?;
+    let labs_asset = Assets::get("challenges.json").context("Missing lab catalog")?;
     let labs: Vec<Lab> =
-        serde_json::from_slice(&labs_asset.data).context("Could not read the challenge catalog")?;
-    ensure!(
-        !sections.is_empty(),
-        "The challenge catalog needs a section"
-    );
-    ensure!(!labs.is_empty(), "The challenge catalog is empty");
+        serde_json::from_slice(&labs_asset.data).context("Could not read the lab catalog")?;
+    ensure!(!sections.is_empty(), "The lab catalog needs a section");
+    ensure!(!labs.is_empty(), "The lab catalog is empty");
 
     let mut section_ids = HashSet::new();
     for section in &sections {
@@ -128,8 +125,8 @@ pub fn catalog() -> Result<Catalog> {
             "Invalid learning value for {}",
             lab.id
         );
-        ensure!(!lab.id.is_empty(), "Challenge ID cannot be empty");
-        ensure!(ids.insert(&lab.id), "Duplicate challenge ID: {}", lab.id);
+        ensure!(!lab.id.is_empty(), "Lab ID cannot be empty");
+        ensure!(ids.insert(&lab.id), "Duplicate lab ID: {}", lab.id);
         ensure!(
             section_ids.contains(&lab.section),
             "Unknown section {} for {}",

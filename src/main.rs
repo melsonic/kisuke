@@ -9,15 +9,16 @@ mod session;
 mod terminal;
 mod theme;
 mod updater;
+mod zoom;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use gpui::{
-    Application, Bounds, Context, CursorStyle, Entity, FocusHandle, MouseButton, ScrollHandle,
-    SharedString, Window, WindowBounds, WindowOptions, canvas, div, point, prelude::*, px, rgb,
-    size,
+    Application, AssetSource, Bounds, Context, CursorStyle, Entity, FocusHandle, MouseButton,
+    ScrollHandle, SharedString, Window, WindowBounds, WindowOptions, canvas, div, point,
+    prelude::*, px, rgb, size,
 };
 use tokio::sync::mpsc::{self, Receiver, Sender};
 
@@ -28,6 +29,26 @@ use crate::search_input::SearchInput;
 use crate::session::{Action, DockerStatus, Update};
 use crate::terminal::{ROW_HEIGHT, Terminal};
 use crate::theme::{GRAY_700, Palette, Theme};
+use crate::zoom::{BASE_REM_PIXELS, DEFAULT_ZOOM, ZoomChange, ui_px};
+
+const LOGO_ASSET: &str = "kisuke.svg";
+
+struct AppAssets;
+
+impl AssetSource for AppAssets {
+    fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        Ok((path == LOGO_ASSET)
+            .then(|| Cow::Borrowed(include_bytes!("../assets/kisuke.svg").as_slice())))
+    }
+
+    fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
+        Ok(if path.is_empty() {
+            vec![LOGO_ASSET.into()]
+        } else {
+            Vec::new()
+        })
+    }
+}
 
 #[derive(Default)]
 struct SavedState {
@@ -62,7 +83,7 @@ fn main() -> anyhow::Result<()> {
     let worker = runtime.spawn(session::run(action_rx, updates, progress));
     let update_runtime = runtime.handle().clone();
     let app_actions = actions.clone();
-    Application::new().run(move |cx| {
+    Application::new().with_assets(AppAssets).run(move |cx| {
         if let Err(error) = cx.text_system().add_fonts(vec![
             Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Regular.ttf")),
             Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Medium.ttf")),
@@ -73,7 +94,7 @@ fn main() -> anyhow::Result<()> {
             eprintln!("Could not load Geist fonts: {error:#}");
         }
         let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
-        if let Err(error) = cx.open_window(
+        match cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(850.), px(540.))),
@@ -104,8 +125,21 @@ fn main() -> anyhow::Result<()> {
                 desktop
             },
         ) {
-            eprintln!("Could not open Kisuke: {error:#}");
-            cx.quit();
+            Ok(window) => {
+                cx.bind_keys(ZoomChange::bindings());
+                cx.on_action(move |change: &ZoomChange, cx| {
+                    let change = *change;
+                    cx.defer(move |cx| {
+                        let _ = window.update(cx, |desktop, window, cx| {
+                            desktop.change_zoom(change, window, cx);
+                        });
+                    });
+                });
+            }
+            Err(error) => {
+                eprintln!("Could not open Kisuke: {error:#}");
+                cx.quit();
+            }
         }
     });
     runtime.block_on(async {
@@ -139,6 +173,7 @@ struct Desktop {
     browsing: bool,
     selected: usize,
     theme: Theme,
+    zoom: u16,
     completed: HashSet<String>,
     results: Vec<CheckResult>,
     hints: usize,
@@ -204,6 +239,7 @@ impl Desktop {
             browsing: true,
             selected: 0,
             theme: saved.theme,
+            zoom: DEFAULT_ZOOM,
             completed: saved.completed,
             results: Vec::new(),
             hints: 0,
@@ -250,6 +286,15 @@ impl Desktop {
         }
     }
 
+    fn change_zoom(&mut self, change: ZoomChange, window: &mut Window, cx: &mut Context<Self>) {
+        let percent = change.percent(self.zoom);
+        if percent != self.zoom {
+            self.zoom = percent;
+            window.set_rem_size(px(BASE_REM_PIXELS * f32::from(percent) / 100.));
+            cx.notify();
+        }
+    }
+
     fn update(&mut self, update: Update, window: &mut Window) {
         match update {
             Update::Active(active) => {
@@ -280,9 +325,9 @@ impl Desktop {
                 if passed == total {
                     self.completed.insert(self.lab().id.clone());
                     match saved {
-                        Ok(()) => self.set_status("Challenge completed", Tone::Good),
+                        Ok(()) => self.set_status("Lab completed", Tone::Good),
                         Err(error) => self.set_status(
-                            format!("Challenge passed · Progress could not be saved: {error:#}"),
+                            format!("Lab passed · Progress could not be saved: {error:#}"),
                             Tone::Error,
                         ),
                     }
@@ -407,7 +452,7 @@ impl Desktop {
         let failed_objective = self.results.iter().position(|result| !result.passed());
         div()
             .id(("instructions", self.selected))
-            .w(if compact { px(268.) } else { px(320.) })
+            .w(if compact { ui_px(268.) } else { ui_px(320.) })
             .h_full()
             .flex_none()
             .overflow_y_scroll()
@@ -428,7 +473,7 @@ impl Desktop {
                     .child(
                         div()
                             .text_color(rgb(palette.muted))
-                            .line_height(px(20.))
+                            .line_height(ui_px(20.))
                             .child(SharedString::from(lab.scenario.clone())),
                     ),
             )
@@ -465,7 +510,7 @@ impl Desktop {
                             .border_color(rgb(palette.border))
                             .child(
                                 div()
-                                    .size(px(9.))
+                                    .size(ui_px(9.))
                                     .border_1()
                                     .border_color(rgb(if result.is_some() {
                                         color
@@ -473,7 +518,7 @@ impl Desktop {
                                         palette.border_active
                                     }))
                                     .flex_none()
-                                    .mt(px(6.))
+                                    .mt(ui_px(6.))
                                     .rounded_full()
                                     .when(result.is_some(), |dot| dot.bg(rgb(color))),
                             )
@@ -481,12 +526,12 @@ impl Desktop {
                                 div()
                                     .min_w_0()
                                     .flex_1()
-                                    .line_height(px(19.))
+                                    .line_height(ui_px(19.))
                                     .child(SharedString::from(objective.to_owned()))
                                     .children(label.map(|label| {
                                         div()
                                             .mt_1()
-                                            .text_size(px(11.))
+                                            .text_size(ui_px(11.))
                                             .text_color(rgb(color))
                                             .child(label)
                                     }))
@@ -494,7 +539,7 @@ impl Desktop {
                                         |observation| {
                                             div()
                                                 .mt_1()
-                                                .text_size(px(12.))
+                                                .text_size(ui_px(12.))
                                                 .text_color(rgb(palette.muted))
                                                 .child(observation)
                                         },
@@ -526,7 +571,7 @@ impl Desktop {
                     .border_color(rgb(palette.border))
                     .pl_3()
                     .text_color(rgb(palette.muted))
-                    .line_height(px(19.))
+                    .line_height(ui_px(19.))
                     .child(SharedString::from(hint.clone()))
             }))
             .child(
@@ -570,17 +615,12 @@ impl Desktop {
             move |bounds, window, cx| {
                 let entity = view.upgrade()?;
                 let terminal = &entity.read(cx).terminal;
-                let (size, width) = terminal.measure(window, bounds);
-                if terminal.geometry_differs(size, width) {
-                    // Apply the new PTY geometry after the layout is complete.
-                    window.on_next_frame(move |_, cx| {
-                        let _ = view.update(cx, |state, cx| {
-                            state.terminal.resize(size, width);
-                            cx.notify();
-                        });
-                    });
+                let (size, cell_size) = terminal.measure(window, bounds);
+                if terminal.geometry_differs(size, cell_size) {
+                    // Layout is complete. Paint from the resized grid in this frame.
+                    entity.update(cx, |state, _| state.terminal.resize(size, cell_size));
                 }
-                ready.then(|| terminal.frame(focused))
+                ready.then(|| entity.read(cx).terminal.frame(focused))
             },
             move |bounds, frame, window, cx| {
                 if let Some(frame) = frame {
@@ -600,7 +640,7 @@ impl Desktop {
             .overflow_hidden()
             .child(
                 div()
-                    .h(px(40.))
+                    .h(ui_px(40.))
                     .flex_none()
                     .bg(rgb(palette.surface))
                     .px_4()
@@ -635,9 +675,9 @@ impl Desktop {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .text_size(px(12.))
+                            .text_size(ui_px(12.))
                             .text_color(status_color)
-                            .child(div().size(px(6.)).rounded_full().bg(status_color))
+                            .child(div().size(ui_px(6.)).rounded_full().bg(status_color))
                             .child(if ready { "Connected" } else { "Disconnected" }),
                     ),
             )
@@ -676,12 +716,15 @@ impl Desktop {
                         cx.stop_propagation();
                         cx.notify();
                     }))
-                    .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
-                        let lines =
-                            (event.delta.pixel_delta(ROW_HEIGHT).y / ROW_HEIGHT).round() as i32;
-                        this.terminal.scroll(lines);
-                        cx.notify();
-                    }))
+                    .on_scroll_wheel(cx.listener(
+                        |this, event: &gpui::ScrollWheelEvent, window, cx| {
+                            let row_height = ROW_HEIGHT.to_pixels(window.rem_size());
+                            let lines =
+                                (event.delta.pixel_delta(row_height).y / row_height).round() as i32;
+                            this.terminal.scroll(lines);
+                            cx.notify();
+                        },
+                    ))
                     .child(
                         div()
                             .absolute()
@@ -703,7 +746,7 @@ impl Desktop {
                                 .gap_3()
                                 .child(
                                     div()
-                                        .text_size(px(15.))
+                                        .text_size(ui_px(15.))
                                         .text_color(rgb(terminal_colors.muted))
                                         .child(if self.activity.is_some() {
                                             "Waiting for the shell"
@@ -739,8 +782,8 @@ impl Render for Desktop {
             .flex()
             .flex_col()
             .font_family("Geist")
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .text_size(ui_px(14.))
+            .line_height(ui_px(20.))
             .text_color(rgb(palette.text))
             .bg(rgb(palette.canvas))
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
@@ -764,8 +807,8 @@ impl Render for Desktop {
 impl Desktop {
     fn workspace(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = self.theme.palette();
-        let compact = window.viewport_size().width < px(1050.);
-        let gutter = if compact { px(20.) } else { px(32.) };
+        let compact = window.viewport_size().width < ui_px(1050.).to_pixels(window.rem_size());
+        let gutter = if compact { ui_px(20.) } else { ui_px(32.) };
         let lab = self.lab();
         let title = SharedString::from(lab.title.clone());
         let summary = SharedString::from(lab.summary.clone());
@@ -803,7 +846,7 @@ impl Desktop {
                     .child(
                         div()
                             .flex_1()
-                            .min_w(px(285.))
+                            .min_w(ui_px(285.))
                             .flex()
                             .flex_col()
                             .gap_2()
@@ -814,14 +857,14 @@ impl Desktop {
                                     .gap_2()
                                     .child(
                                         div()
-                                            .text_size(px(12.))
+                                            .text_size(ui_px(12.))
                                             .text_color(rgb(palette.muted))
                                             .children(section),
                                     )
                                     .child(difficulty_tag(palette, difficulty))
                                     .child(
                                         div()
-                                            .text_size(px(12.))
+                                            .text_size(ui_px(12.))
                                             .text_color(rgb(palette.muted))
                                             .child(format!(
                                                 "Learning value {}/5",
@@ -831,7 +874,7 @@ impl Desktop {
                                     .when(completed, |row| {
                                         row.child(
                                             div()
-                                                .text_size(px(12.))
+                                                .text_size(ui_px(12.))
                                                 .text_color(rgb(palette.success))
                                                 .child("Completed"),
                                         )
@@ -839,15 +882,15 @@ impl Desktop {
                             )
                             .child(
                                 div()
-                                    .text_size(if compact { px(24.) } else { px(32.) })
-                                    .line_height(if compact { px(32.) } else { px(40.) })
+                                    .text_size(if compact { ui_px(24.) } else { ui_px(32.) })
+                                    .line_height(if compact { ui_px(32.) } else { ui_px(40.) })
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .child(title),
                             )
                             .child(
                                 div()
                                     .text_color(rgb(palette.muted))
-                                    .line_height(px(19.))
+                                    .line_height(ui_px(19.))
                                     .child(summary),
                             ),
                     )
@@ -879,13 +922,13 @@ impl Desktop {
                             .flex()
                             .items_start()
                             .gap_2()
-                            .text_size(px(12.))
+                            .text_size(ui_px(12.))
                             .text_color(rgb(status_color))
                             .child(
                                 div()
                                     .flex_none()
-                                    .mt(px(5.))
-                                    .size(px(6.))
+                                    .mt(ui_px(5.))
+                                    .size(ui_px(6.))
                                     .rounded_full()
                                     .bg(rgb(status_color)),
                             )
@@ -904,11 +947,11 @@ fn difficulty_tag(palette: &Palette, difficulty: Difficulty) -> gpui::Div {
     };
     div()
         .px_2()
-        .py(px(2.))
+        .py(ui_px(2.))
         .rounded_full()
         .bg(rgb(background))
-        .text_size(px(12.))
-        .line_height(px(16.))
+        .text_size(ui_px(12.))
+        .line_height(ui_px(16.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .text_color(rgb(color))
         .child(difficulty.label())
@@ -925,8 +968,8 @@ fn filter_tab(palette: &Palette, label: &'static str, selected: bool) -> gpui::S
         .flex()
         .items_center()
         .justify_center()
-        .h(px(50.))
-        .px(px(2.))
+        .h(ui_px(50.))
+        .px(ui_px(2.))
         .text_color(rgb(if selected {
             palette.text
         } else {
@@ -944,7 +987,7 @@ fn filter_tab(palette: &Palette, label: &'static str, selected: bool) -> gpui::S
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .h(px(2.))
+                    .h(ui_px(2.))
                     .bg(rgb(palette.text)),
             )
         })
@@ -953,18 +996,18 @@ fn filter_tab(palette: &Palette, label: &'static str, selected: bool) -> gpui::S
 fn button(
     palette: &Palette,
     id: &'static str,
-    label: &'static str,
+    label: impl IntoElement,
     enabled: bool,
     primary: bool,
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .px_3()
-        .h(px(36.))
+        .h(ui_px(36.))
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(14.))
+        .text_size(ui_px(14.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .rounded_md()
         .border_1()
