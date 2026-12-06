@@ -50,14 +50,14 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install 1.93 --profile minimal --target "$RUST_TARGET"
 
-      - name: Verify release tag
-        if: github.ref_type == 'tag'
+      - name: Read release version
         run: |
           version="$(cargo +1.93 metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "devlab") | .version')"
-          [[ "$GITHUB_REF_NAME" == "v$version" ]] || {
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "The release tag must match the version in Cargo.toml" >&2
             exit 1
-          }
+          fi
+          echo "KISUKE_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Install Linux libraries
         if: runner.os == 'Linux'
@@ -95,10 +95,55 @@ jobs:
           test -s "dist/$ASSET_NAME"
           test "$(wc -c < "dist/$ASSET_NAME")" -le 104857600
 
+      - name: Build and verify Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $portable = Get-Item "dist/$env:ASSET_NAME"
+          $reader = [IO.BinaryReader]::new($portable.OpenRead())
+          try {
+            $reader.BaseStream.Position = 0x3c
+            $peOffset = $reader.ReadUInt32()
+            # Skip the 24-byte PE and COFF headers to reach the optional header.
+            # The Subsystem field is 68 bytes into the optional header.
+            $reader.BaseStream.Position = $peOffset + 0x5c
+            if ($reader.ReadUInt16() -ne 2) { throw 'Kisuke must use the Windows GUI subsystem' }
+          } finally {
+            $reader.Dispose()
+          }
+
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "--define=KisukeVersion=$env:KISUKE_VERSION" scripts/kisuke.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed' }
+
+          $setup = Get-Item 'dist/devlab-windows-x86_64-setup.exe'
+          $testDir = Join-Path $env:RUNNER_TEMP 'Kisuke installer test'
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kisuke.lnk'
+          $installed = Join-Path $testDir 'devlab.exe'
+          $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          $install = Start-Process $setup.FullName -ArgumentList ($silent + "/DIR=`"$testDir`"") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Kisuke setup exited with code $($install.ExitCode)" }
+          if ((Get-FileHash $portable.FullName).Hash -ne (Get-FileHash $installed).Hash) {
+            throw 'The installed application differs from the portable executable'
+          }
+          if (-not (Test-Path $shortcut -PathType Leaf)) { throw 'Kisuke Start menu shortcut is missing' }
+
+          $uninstall = Start-Process (Join-Path $testDir 'unins000.exe') -ArgumentList $silent -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "Kisuke uninstall exited with code $($uninstall.ExitCode)" }
+          if ((Test-Path $installed) -or (Test-Path $shortcut)) { throw 'Kisuke uninstall left the app or shortcut' }
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          name: devlab-windows-x86_64-setup.exe
+          path: dist/devlab-windows-x86_64-setup.exe
           if-no-files-found: error
           overwrite: true
 
@@ -128,7 +173,9 @@ jobs:
         run: |
           shopt -s nullglob
           assets=(dist/devlab-*)
-          test "${#assets[@]}" -eq 4
+          test "${#assets[@]}" -eq 5
           (cd dist && sha256sum -- devlab-* > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/devlab-linux-* dist/devlab-macos-* \
+            'dist/devlab-windows-x86_64-setup.exe#Kisuke for Windows x64 (Installer)' \
+            'dist/devlab-windows-x86_64.exe#Kisuke for Windows x64 (Portable)' dist/SHA256SUMS \
             scripts/install.sh scripts/install.ps1 --verify-tag --generate-notes --latest

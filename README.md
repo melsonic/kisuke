@@ -4,12 +4,13 @@ Practice Linux, DevOps, networking, Kubernetes, security, and CI/CD in local Doc
 
 ## Install
 
-Start Docker with Linux containers. Download the installer from GitHub Releases and replace `OWNER/REPO` with the repository name.
+Start Docker with Linux containers. Choose a download from GitHub Releases.
 
-- **Linux and macOS** — `sh ./install.sh OWNER/REPO`
-- **Windows** — `.\install.ps1 -Repository OWNER/REPO`
+- **Windows x64 installer** — Run `devlab-windows-x86_64-setup.exe`, then open **Kisuke** from the Start menu. Setup installs for the current user and adds Kisuke to Windows Installed Apps.
+- **Windows x64 portable** — Double-click `devlab-windows-x86_64.exe` directly from any writable folder. Windows saves progress and preferences in the same user profile as the installed app.
+- **Linux and macOS** — Run the standalone binary for your platform or run `sh ./install.sh OWNER/REPO` and launch Kisuke from the path the script prints. Replace `OWNER/REPO` with the repository name.
 
-Launch Kisuke from the path the installer prints. Kisuke checks for updates on startup and prompts you to reopen when an update is ready.
+Both Windows downloads open Kisuke without a console window. The PowerShell installer (`.\install.ps1 -Repository OWNER/REPO`) is also available for scripted installs. Kisuke checks for updates on startup and prompts you to reopen when an update is ready.
 
 ## Release
 
