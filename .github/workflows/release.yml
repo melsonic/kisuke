@@ -113,7 +113,7 @@ jobs:
           }
 
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $iscc "--define=KisukeVersion=$env:KISUKE_VERSION" scripts/kisuke.iss
+          & $iscc "/DKisukeVersion=$env:KISUKE_VERSION" scripts/kisuke.iss
           if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed' }
 
           $setup = Get-Item 'dist/devlab-windows-x86_64-setup.exe'
