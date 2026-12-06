@@ -1,0 +1,134 @@
+name: Publish Kisuke release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            binary: devlab
+            asset: devlab-linux-x86_64
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            binary: devlab
+            asset: devlab-macos-arm64
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            binary: devlab
+            asset: devlab-macos-x86_64
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            binary: devlab.exe
+            asset: devlab-windows-x86_64.exe
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUST_TARGET: ${{ matrix.target }}
+      BINARY_NAME: ${{ matrix.binary }}
+      ASSET_NAME: ${{ matrix.asset }}
+      DEVLAB_UPDATE_REPOSITORY: ${{ github.repository }}
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install 1.93 --profile minimal --target "$RUST_TARGET"
+
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(cargo +1.93 metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "devlab") | .version')"
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || {
+            echo "The release tag must match the version in Cargo.toml" >&2
+            exit 1
+          }
+
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libfontconfig1-dev libfreetype-dev \
+            libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libvulkan-dev
+
+      - name: Prepare the macOS Metal compiler
+        if: runner.os == 'macOS'
+        run: |
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun -sdk macosx metal --version
+
+      - name: Locate the Windows shader compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $sdkBin = Join-Path "${env:ProgramFiles(x86)}" 'Windows Kits\10\bin'
+          $fxc = Get-ChildItem -Path "$sdkBin\*\x64\fxc.exe" -File |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1
+          if (-not $fxc) { throw 'fxc.exe was not found in the installed Windows SDKs' }
+          "GPUI_FXC_PATH=$($fxc.FullName)" >> $env:GITHUB_ENV
+
+      - name: Test and build release binary
+        run: |
+          cargo +1.93 test --locked --release --target "$RUST_TARGET"
+          cargo +1.93 build --locked --release --target "$RUST_TARGET"
+          mkdir -p dist
+          cp "target/$RUST_TARGET/release/$BINARY_NAME" "dist/$ASSET_NAME"
+          test -s "dist/$ASSET_NAME"
+          test "$(wc -c < "dist/$ASSET_NAME")" -le 104857600
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish all release assets
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: devlab-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          assets=(dist/devlab-*)
+          test "${#assets[@]}" -eq 4
+          (cd dist && sha256sum -- devlab-* > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" dist/SHA256SUMS \
+            scripts/install.sh scripts/install.ps1 --verify-tag --generate-notes --latest

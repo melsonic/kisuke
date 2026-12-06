@@ -1,0 +1,13 @@
+set -eu
+mkdir -p /lab
+cat > /lab/auth.log <<'KISUKE_FIXTURE'
+100 DENIED 192.0.2.4
+101 ALLOWED 192.0.2.8
+102 DENIED 192.0.2.6
+103 DENIED 192.0.2.4
+104 DENIED 192.0.2.6
+105 DENIED 192.0.2.4
+106 DENIED 192.0.2.8
+KISUKE_FIXTURE
+touch /lab/.ready
+exec sleep infinity

@@ -1,0 +1,3476 @@
+[
+  {
+    "id": "report-permissions",
+    "section": "linux",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Fix the report handoff",
+    "summary": "Restrict a daily report to its owner and the reporting group.",
+    "scenario": "A daily export at /lab/reports/daily.csv is readable by everyone. Keep root as the owner, give the report-readers group read access, and remove access for everyone else.",
+    "hints": [
+      "Use ls -l to inspect the current owner, group, and mode.",
+      "chgrp can change just the group. The mode should allow the owner to read and write, and the group to read."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "report-permissions.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Keep root as the owner and assign the report-readers group.",
+        "command": ["stat", "-c", "%U:%G", "/lab/reports/daily.csv"],
+        "expected": "root:report-readers"
+      },
+      {
+        "objective": "Give the owner read/write access and the group read-only access. Remove all other access.",
+        "command": ["stat", "-c", "%a", "/lab/reports/daily.csv"],
+        "expected": "640"
+      }
+    ]
+  },
+  {
+    "id": "repair-symlink",
+    "section": "linux",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Repair a broken config link",
+    "summary": "Restore a relative symlink after a configuration file moves.",
+    "scenario": "The application opens /lab/service.conf, but the link points to a retired path. Replace it with a relative symlink to config/service.conf. Verify that the application path now reads the production settings.",
+    "hints": [
+      "Inspect the stored path with readlink /lab/service.conf.",
+      "Create the replacement from /lab. The target path is relative to the directory containing the link."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "repair-symlink.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Point the symlink at config/service.conf using a relative path.",
+        "command": ["readlink", "/lab/service.conf"],
+        "expected": "config/service.conf"
+      },
+      {
+        "objective": "Read the production configuration through the link.",
+        "command": ["cat", "/lab/service.conf"],
+        "expected": "mode=production"
+      }
+    ]
+  },
+  {
+    "id": "clean-incoming",
+    "section": "linux",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Clean up an incoming directory",
+    "summary": "Remove abandoned temporary files without touching completed or archived work.",
+    "scenario": "Remove regular files ending in .tmp anywhere under /lab/incoming. Keep /lab/incoming/batch/orders.csv and /lab/archive/audit.tmp in place with their original contents.",
+    "hints": [
+      "Use find to preview the matching files under /lab/incoming.",
+      "Limit the search to regular files and quote '*.tmp' so the shell does not expand it early."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "clean-incoming.sh",
+    "ready": [
+      "test",
+      "-f",
+      "/lab/.ready"
+    ],
+    "checks": [
+      {
+        "objective": "Remove all temporary files under the incoming directory.",
+        "command": [
+          "sh",
+          "-ec",
+          "test -z \"$(find /lab/incoming -type f -name '*.tmp')\""
+        ]
+      },
+      {
+        "objective": "Keep the completed export and archived evidence.",
+        "command": [
+          "cat",
+          "/lab/incoming/batch/orders.csv",
+          "/lab/archive/audit.tmp"
+        ],
+        "expected": "completed export\narchived evidence"
+      }
+    ]
+  },
+  {
+    "id": "access-log",
+    "section": "linux",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Scope a spike in server errors",
+    "summary": "Use the captured access log to identify which routes were hit hardest by a burst of 5xx responses.",
+    "scenario": "A burst of server errors interrupted storefront requests. On-call needs to know which routes were hit hardest before escalating to the service owners. Each line in /lab/logs/access.log contains a timestamp, method, request path, and status. Summarize 5xx responses in /lab/errors.txt. Write one line per path as COUNT PATH, sorted by descending count, then by path for ties.",
+    "hints": [
+      "Use awk to select 5xx status codes and print the request path.",
+      "Group identical paths with sort and uniq -c. Remove the alignment spaces so each line starts with its count."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "access-log.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Produce /lab/errors.txt with the expected paths, counts, and order.",
+        "command": ["sh", "-ec", "test -f /lab/errors.txt; cat /lab/errors.txt"],
+        "expected": "3 /catalog\n2 /orders\n1 /health"
+      }
+    ]
+  },
+  {
+    "id": "rotate-log",
+    "section": "linux",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Rotate a stopped worker’s log",
+    "summary": "Archive a log and prepare an empty replacement with the right mode.",
+    "scenario": "The batch worker is stopped. Move its old /lab/logs/worker.log to /lab/archive/worker.log. Create an empty active log at the original path and set its permissions to 640.",
+    "hints": [
+      "Inspect the original log mode before moving it.",
+      "Use mv to keep the old file intact, then create the replacement separately."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "rotate-log.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Keep the original contents in the archive.",
+        "command": ["cat", "/lab/archive/worker.log"],
+        "expected": "started\nprocessed batch 28\nstopped"
+      },
+      {
+        "objective": "Create an empty regular log file with mode 640.",
+        "command": ["sh", "-ec", "file=/lab/logs/worker.log; test -f \"$file\"; test ! -L \"$file\"; test ! -s \"$file\"; stat -c %a \"$file\""],
+        "expected": "640"
+      }
+    ]
+  },
+  {
+    "id": "support-bundle",
+    "section": "linux",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Build a support archive",
+    "summary": "Package configuration and logs while leaving cache files and private notes out.",
+    "scenario": "Create /lab/support.tar.gz with config/app.conf and logs/worker.log from /lab/service. Preserve their relative paths. The two parent directory entries are optional. Leave all cache and private files outside the archive.",
+    "hints": [
+      "Use tar with -C /lab/service to select files relative to the service directory.",
+      "List the archive with tar -tzf and check both the paths and the files included."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "support-bundle.sh",
+    "ready": [
+      "test",
+      "-f",
+      "/lab/.ready"
+    ],
+    "checks": [
+      {
+        "objective": "Include only the two requested files and any parent directory entries.",
+        "command": [
+          "sh",
+          "-ec",
+          "entries=$(tar -tzf /lab/support.tar.gz); printf '%s\\n' \"$entries\" | grep -vxE '(config|logs)/' | sort"
+        ],
+        "expected": "config/app.conf\nlogs/worker.log"
+      },
+      {
+        "objective": "Preserve the contents of both archived files.",
+        "command": [
+          "sh",
+          "-ec",
+          "tar -xzOf /lab/support.tar.gz config/app.conf; tar -xzOf /lab/support.tar.gz logs/worker.log"
+        ],
+        "expected": "mode=production\nstarted worker"
+      }
+    ]
+  },
+  {
+    "id": "worker-handoff",
+    "section": "linux",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover a worker handoff",
+    "summary": "Retire a stale process and repair the worker's PID file.",
+    "scenario": "A worker upgrade left two processes running, and /lab/run/worker.pid still points at the retired one. Use the PID records in /lab/run and inspect the processes before changing anything. Stop the retired worker and leave the current worker running under its existing PID.",
+    "hints": [
+      "Compare retired.pid, current.pid, and worker.pid. Use ps or /proc/PID/cmdline to confirm the processes.",
+      "Send SIGTERM to the retired PID, then update worker.pid to match current.pid."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "worker-handoff.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Stop the retired worker.",
+        "command": ["sh", "-ec", "read -r pid < /lab/run/retired.pid; ! kill -0 \"$pid\""]
+      },
+      {
+        "objective": "Point worker.pid at the current worker and keep that process running.",
+        "command": ["sh", "-ec", "cmp -s /lab/run/current.pid /lab/run/worker.pid; read -r pid < /lab/run/current.pid; kill -0 \"$pid\""]
+      }
+    ]
+  },
+  {
+    "id": "shared-workspace",
+    "section": "linux",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Restore a shared build workspace",
+    "summary": "Use group ownership and setgid so build files inherit the correct group.",
+    "scenario": "The build account runner belongs to buildteam, but it cannot write to /lab/workspace. Give root and buildteam full directory access, deny other users access, and make new files inherit the buildteam group. The directory owner must stay root.",
+    "hints": [
+      "Inspect the directory with stat and the build account with id runner.",
+      "The setgid bit on a directory makes new files inherit that directory’s group. Group members need write and execute permissions to create files."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "shared-workspace.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Keep root as owner and apply group buildteam with mode 2770.",
+        "command": ["stat", "-c", "%U:%G %a", "/lab/workspace"],
+        "expected": "root:buildteam 2770"
+      },
+      {
+        "objective": "Verify that runner can create a file and that it inherits buildteam.",
+        "command": ["sh", "-ec", "probe=$(su -s /bin/sh runner -c 'mktemp /lab/workspace/.probe.XXXXXX'); trap 'rm -f \"$probe\"' EXIT; stat -c %G \"$probe\" "],
+        "expected": "buildteam"
+      }
+    ]
+  },
+  {
+    "id": "queue-dedup",
+    "section": "linux",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Reconcile a queue after a worker interruption",
+    "summary": "Use the latest state in the event log to identify jobs still waiting to run.",
+    "scenario": "After a worker interruption, the replay log lists some jobs as both queued and finished. Recovery needs the jobs still waiting so completed work isn't submitted again. Write an executable /lab/bin/pending-jobs that accepts the path to an id,state CSV file. Skip the header. Each ID may appear repeatedly, with its newest record last in the file. Print one ID per line in alphabetical order for jobs whose latest state is queued. Print nothing and exit successfully when no jobs are pending.",
+    "hints": [
+      "With awk, use each ID as the key in an array and overwrite its state on each row.",
+      "After reading the file, emit the queued IDs and pass them to sort."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "queue-dedup.sh",
+    "ready": [
+      "test",
+      "-f",
+      "/lab/.ready"
+    ],
+    "checks": [
+      {
+        "objective": "Use the latest record for each job and sort the pending IDs.",
+        "command": [
+          "/lab/bin/pending-jobs",
+          "/lab/fixtures/jobs"
+        ],
+        "expected": "job-c\njob-d\njob-z"
+      },
+      {
+        "objective": "Return an empty result when all jobs have finished.",
+        "command": [
+          "/lab/bin/pending-jobs",
+          "/lab/fixtures/only-finished"
+        ],
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "id": "release-settings",
+    "section": "devops",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Prepare a production release",
+    "summary": "Fix the environment file that is blocking a production deployment.",
+    "scenario": "A release job inherited staging settings in /lab/release.env. Set APP_ENV to production, LOG_LEVEL to info, and WORKERS to 4. Keep exactly one definition for each of those settings.",
+    "hints": [
+      "Read /lab/release.env to see which staging defaults need to change.",
+      "Run /lab/bin/validate-release for feedback as you work."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "release-settings.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Pass the production release validation.",
+        "command": ["/lab/bin/validate-release"],
+        "expected": "release ready"
+      }
+    ]
+  },
+  {
+    "id": "pipeline-gate",
+    "section": "devops",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Block a failed build from reaching release output",
+    "summary": "Repair the publish step after a rejected build replaced the last release artifact.",
+    "scenario": "A release candidate that failed validation was copied to the publish location anyway. The existing /lab/bin/test-release distinguishes the accepted and rejected inputs under /lab/input. Write an executable /lab/bin/publish-release. It receives an input file and an output path. Run /lab/bin/test-release on the input. If it passes, copy the input to the output. If it fails, exit unsuccessfully and leave the output untouched.",
+    "hints": [
+      "Try /lab/bin/test-release with both files under /lab/input and compare their exit codes.",
+      "Guard the copy with the validator’s exit status. Use quoted positional parameters for both paths."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "pipeline-gate.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Publish the passing input to the requested output path.",
+        "command": ["sh", "-ec", "tmp=$(mktemp -d); trap 'rm -rf \"$tmp\"' EXIT; /lab/bin/publish-release /lab/input/good.txt \"$tmp/output\"; cmp -s /lab/input/good.txt \"$tmp/output\" "]
+      },
+      {
+        "objective": "Leave the destination unchanged when validation fails.",
+        "command": ["sh", "-ec", "test -x /lab/bin/publish-release; tmp=$(mktemp -d); trap 'rm -rf \"$tmp\"' EXIT; printf 'previous release\\n' > \"$tmp/output\"; if /lab/bin/publish-release /lab/input/bad.txt \"$tmp/output\"; then exit 1; fi; cat \"$tmp/output\" "],
+        "expected": "previous release"
+      }
+    ]
+  },
+  {
+    "id": "verify-artifact",
+    "section": "devops",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover the trusted artifact after a bad upload",
+    "summary": "Use the release manifest to identify the correct build among three candidate tarballs.",
+    "scenario": "An incomplete build and an older build were both left in the candidate directory after a release upload failed. The trusted manifest is the recovery source for identifying the intended artifact. Three builds are under /lab/candidates. The trusted /lab/SHA256SUMS file contains the SHA-256 digest expected for app.tar. Compare the candidates and stage the matching tarball as /lab/staged/app.tar.",
+    "hints": [
+      "Print the candidates’ hashes with sha256sum /lab/candidates/*.tar and compare the first column to the manifest.",
+      "After staging app.tar, run sha256sum -c /lab/SHA256SUMS from /lab/staged."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "verify-artifact.sh",
+    "ready": [
+      "test",
+      "-f",
+      "/lab/.ready"
+    ],
+    "checks": [
+      {
+        "objective": "Stage the matching artifact under the expected name.",
+        "command": [
+          "sh",
+          "-ec",
+          "cd /lab/staged; test -f app.tar; test ! -L app.tar; sha256sum -c /lab/SHA256SUMS"
+        ],
+        "expected": "app.tar: OK"
+      }
+    ]
+  },
+  {
+    "id": "release-rollback",
+    "section": "devops",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "title": "Roll back an unhealthy release",
+    "summary": "Restore a healthy release through a deployment symlink.",
+    "scenario": "The deployment symlink at /lab/current points to v2, which is reporting an unhealthy state. Restore v1 by updating the symlink. Keep both release directories available and verify the active release through HTTP on port 8090.",
+    "hints": [
+      "Inspect the current target with readlink /lab/current and compare the files in /lab/releases.",
+      "The server follows the current symlink on each request. Probe /current/version and /current/health with wget -qO- after changing the link."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "release-rollback.sh",
+    "ready": ["wget", "-qO-", "-T", "1", "http://127.0.0.1:8090/current/health"],
+    "checks": [
+      {
+        "objective": "Point /lab/current at v1 and keep both release directories.",
+        "command": ["sh", "-ec", "test -L /lab/current; test -d /lab/releases/v2; readlink -f /lab/current"],
+        "expected": "/lab/releases/v1"
+      },
+      {
+        "objective": "Serve v1 at /current/version.",
+        "command": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8090/current/version"],
+        "expected": "v1"
+      },
+      {
+        "objective": "Serve ready at /current/health.",
+        "command": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8090/current/health"],
+        "expected": "ready"
+      }
+    ]
+  },
+  {
+    "id": "render-config",
+    "section": "devops",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Render environment-specific config",
+    "summary": "Generate service configuration from a shared template.",
+    "scenario": "Write an executable /lab/render-config that accepts an environment-file path. Read PORT and LOG_LEVEL from that file, substitute @PORT@ and @LOG_LEVEL@ in /lab/service.template, and print the rendered configuration to standard output. The same script must also work with an environment file that wasn’t supplied in the lab.",
+    "hints": [
+      "Compare the placeholder names in the template with the keys in /lab/environments.",
+      "Extract the values from the input file, then use sed to substitute both placeholders."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "render-config.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Render the production environment.",
+        "command": ["/lab/render-config", "/lab/environments/production.env"],
+        "expected": "port=8080\nlog_level=info"
+      },
+      {
+        "objective": "Render the staging environment.",
+        "command": ["/lab/render-config", "/lab/environments/staging.env"],
+        "expected": "port=8081\nlog_level=debug"
+      },
+      {
+        "objective": "Render a new environment without editing the template.",
+        "command": ["sh", "-ec", "tmp=$(mktemp); trap 'rm -f \"$tmp\"' EXIT; printf 'PORT=9005\\nLOG_LEVEL=warn\\n' > \"$tmp\"; /lab/render-config \"$tmp\" "],
+        "expected": "port=9005\nlog_level=warn"
+      }
+    ]
+  },
+  {
+    "id": "inventory-migration",
+    "section": "devops",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Migrate a service inventory",
+    "summary": "Convert a legacy service export into the format used by a new deployment tool.",
+    "scenario": "Write an executable /lab/bin/migrate-inventory that accepts a tab-separated file with service, enabled, and port columns. Skip the header and disabled services. Print enabled services as service=port, one per line in alphabetical order by service name.",
+    "hints": [
+      "Use awk with a tab field separator and filter on yes in the second column.",
+      "Print the first and third fields separated by = and pipe the result through sort."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "inventory-migration.sh",
+    "ready": [
+      "test",
+      "-f",
+      "/lab/.ready"
+    ],
+    "checks": [
+      {
+        "objective": "Migrate the main inventory and omit disabled services.",
+        "command": [
+          "/lab/bin/migrate-inventory",
+          "/lab/fixtures/services.tsv"
+        ],
+        "expected": "api=9010\ngateway=9020"
+      },
+      {
+        "objective": "Accept another input file and preserve hyphens in service names.",
+        "command": [
+          "/lab/bin/migrate-inventory",
+          "/lab/fixtures/edge.tsv"
+        ],
+        "expected": "alpha-api=9050\nzebra=9040"
+      }
+    ]
+  },
+  {
+    "id": "restore-snapshot",
+    "section": "devops",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Prove a backup can be restored",
+    "summary": "Create a scoped backup and verify a clean restore.",
+    "scenario": "Create /lab/snapshot.tar.gz from /lab/source. Archive the two files config/service.env and data/inventory.csv under their relative paths, leaving service.log out. Restore both into /lab/restore and remove stale.env from the previous restore attempt.",
+    "hints": [
+      "Use tar with -C /lab/source when creating the archive so it records relative paths.",
+      "List the archive contents with tar -tzf before extracting. Compare the restored files to the originals."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "restore-snapshot.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Create a gzip-compressed tar archive containing only the two required files and any directory entries for their parents.",
+        "command": ["sh", "-ec", "set -o pipefail; test -f /lab/snapshot.tar.gz; gzip -t /lab/snapshot.tar.gz; tar -tzf /lab/snapshot.tar.gz | sed 's|^\\./||; /^$/d; /^config\\/$/d; /^data\\/$/d' | sort"],
+        "expected": "config/service.env\ndata/inventory.csv"
+      },
+      {
+        "objective": "Restore both files with their original contents and remove stale.env.",
+        "command": ["sh", "-ec", "set -o pipefail; test -f /lab/snapshot.tar.gz; test ! -e /lab/restore/stale.env; archive=/lab/snapshot.tar.gz; members=$(tar -tzf \"$archive\"); for file in config/service.env data/inventory.csv; do test -f \"/lab/restore/$file\"; cmp -s \"/lab/source/$file\" \"/lab/restore/$file\"; if printf '%s\\n' \"$members\" | grep -Fxq \"$file\"; then member=$file; else member=./$file; fi; tar -xOzf \"$archive\" \"$member\" | cmp -s - \"/lab/restore/$file\"; done"]
+      }
+    ]
+  },
+  {
+    "id": "idempotent-install",
+    "section": "devops",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Make an install safe to rerun",
+    "summary": "Build a deploy step that updates a binary and keeps local settings.",
+    "scenario": "Write an executable /lab/install-release that accepts a destination directory. Install /lab/release/bin/service as bin/service and the default config at config/service.env. A second run must restore the shipped executable and its mode while retaining any local edits to service.env.",
+    "hints": [
+      "Use mkdir -p to prepare the destination on both first and subsequent runs.",
+      "Always refresh the executable. Only copy the default configuration when the destination file is missing."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "idempotent-install.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Install the executable and default configuration in a fresh destination.",
+        "command": ["sh", "-ec", "tmp=$(mktemp -d); trap 'rm -rf \"$tmp\"' EXIT; /lab/install-release \"$tmp/install\"; test -x \"$tmp/install/bin/service\"; cmp -s /lab/release/bin/service \"$tmp/install/bin/service\"; cmp -s /lab/release/config/service.env \"$tmp/install/config/service.env\" "]
+      },
+      {
+        "objective": "Rerun after local edits, refreshing the executable and retaining the configuration.",
+        "command": ["sh", "-ec", "tmp=$(mktemp -d); trap 'rm -rf \"$tmp\"' EXIT; /lab/install-release \"$tmp/install\"; printf 'replicas=5\\n' > \"$tmp/install/config/service.env\"; printf 'old binary\\n' > \"$tmp/install/bin/service\"; chmod 600 \"$tmp/install/bin/service\"; /lab/install-release \"$tmp/install\"; test -x \"$tmp/install/bin/service\"; cmp -s /lab/release/bin/service \"$tmp/install/bin/service\"; cat \"$tmp/install/config/service.env\" "],
+        "expected": "replicas=5"
+      }
+    ]
+  },
+  {
+    "id": "canary-budget",
+    "section": "devops",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Gate a canary on its error rate",
+    "summary": "Use request-weighted metrics and hold deployment when the data cannot justify promotion.",
+    "scenario": "Write an executable /lab/bin/canary-gate that reads a requests,errors CSV file. Sum requests and errors across all rows. Print promote and exit 0 when total requests are positive and total errors are at most 1% of total requests. Otherwise print hold and exit 1. Hold if any row is malformed, contains a negative or noninteger count, or reports more errors than requests.",
+    "hints": [
+      "Sum the raw counts before calculating the rate. Sample windows may have very different traffic volumes.",
+      "Compare 100 times the total errors to total requests. Validate each row before adding its counts."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "canary-budget.sh",
+    "ready": [
+      "test",
+      "-f",
+      "/lab/.ready"
+    ],
+    "checks": [
+      {
+        "objective": "Promote when the weighted rate is below 1%.",
+        "command": [
+          "/lab/bin/canary-gate",
+          "/lab/metrics/healthy.csv"
+        ],
+        "expected": "promote"
+      },
+      {
+        "objective": "Promote at exactly 1%.",
+        "command": [
+          "/lab/bin/canary-gate",
+          "/lab/metrics/boundary.csv"
+        ],
+        "expected": "promote"
+      },
+      {
+        "objective": "Hold for a high error rate, zero traffic, and invalid metrics.",
+        "command": [
+          "sh",
+          "-ec",
+          "for fixture in regression empty invalid; do code=0; output=$(/lab/bin/canary-gate \"/lab/metrics/$fixture.csv\") || code=$?; test \"$code\" -eq 1; test \"$output\" = hold; done"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "port-mismatch",
+    "section": "networking",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find the missing listener",
+    "summary": "Diagnose a service that refuses connections on its expected port.",
+    "scenario": "A web service is running, but requests to port 8080 are refused. Find the active listener, change the service configuration, and apply the fix.",
+    "hints": [
+      "Use netstat -lnt to find the ports that are listening.",
+      "Use wget -qO- to request /health on the port you find.",
+      "The service reads /lab/port. Edit it and run restart-web to apply your change."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "port-mismatch.sh",
+    "ready": ["wget", "-qO-", "-T", "1", "http://127.0.0.1:8081/health"],
+    "checks": [
+      {
+        "objective": "Make http://127.0.0.1:8080/health return healthy.",
+        "command": ["wget", "-qO-", "-T", "3", "http://127.0.0.1:8080/health"],
+        "expected": "healthy"
+      }
+    ]
+  },
+  {
+    "id": "endpoint-inventory",
+    "section": "networking",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Identify the missing service after a restart",
+    "summary": "Probe three expected health endpoints to find which listener failed to return.",
+    "scenario": "One of three local services failed to come back after a restart. The health responses identify the services that are still answering. Probe /health on loopback ports 8120, 8121, and 8122. Write /lab/endpoints.txt with one line per port in ascending order. Use PORT RESPONSE for a healthy endpoint and PORT down if the request fails.",
+    "hints": [
+      "Use netstat -lnt to list listening TCP ports.",
+      "Use wget -qO- -T 2 to read the response body and detect failures."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "endpoint-inventory.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8120/health"],
+    "checks": [
+      {
+        "objective": "Record all three ports with their actual health responses.",
+        "command": ["cat", "/lab/endpoints.txt"],
+        "expected": "8120 orders\n8121 catalog\n8122 down"
+      }
+    ]
+  },
+  {
+    "id": "health-route",
+    "section": "networking",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore an HTTP health route",
+    "summary": "Put a health document where the existing web listener can serve it.",
+    "scenario": "The storefront at http://127.0.0.1:8150/ serves pages from /lab/www. Its monitor requests /healthz and expects the body ready. Publish the prepared /lab/fixtures/healthz file at that route without changing the storefront page.",
+    "hints": [
+      "Use wget -SO- to see the HTTP status for the missing path.",
+      "On this static server, a URL path maps to a file under /lab/www."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "health-route.sh",
+    "ready": [
+      "wget",
+      "-qO-",
+      "-T",
+      "2",
+      "http://127.0.0.1:8150/"
+    ],
+    "checks": [
+      {
+        "objective": "Serve the readiness body at /healthz.",
+        "command": [
+          "wget",
+          "-qO-",
+          "-T",
+          "2",
+          "http://127.0.0.1:8150/healthz"
+        ],
+        "expected": "ready"
+      },
+      {
+        "objective": "Keep the storefront page available.",
+        "command": [
+          "wget",
+          "-qO-",
+          "-T",
+          "2",
+          "http://127.0.0.1:8150/"
+        ],
+        "expected": "storefront"
+      }
+    ]
+  },
+  {
+    "id": "loopback-binding",
+    "section": "networking",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Bind an API to the right address",
+    "summary": "Repair an address mismatch while keeping the API on its assigned port.",
+    "scenario": "The catalog client expects the API at 127.0.0.2:8060. The server is reachable only on the wrong loopback address. Update /lab/api-address and use restart-api to apply the change.",
+    "hints": [
+      "Use netstat -lnt to inspect the address as well as the port.",
+      "Avoid a wildcard bind. The old address should no longer have a listener on port 8060."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "loopback-binding.sh",
+    "ready": ["wget", "-qO-", "-T", "1", "http://127.0.0.1:8060/health"],
+    "checks": [
+      {
+        "objective": "Serve catalog-api at http://127.0.0.2:8060/health.",
+        "command": ["wget", "-qO-", "-T", "2", "http://127.0.0.2:8060/health"],
+        "expected": "catalog-api"
+      },
+      {
+        "objective": "Remove the old listener on 127.0.0.1:8060.",
+        "command": ["sh", "-ec", "listeners=$(netstat -lnt); ! printf '%s\\n' \"$listeners\" | grep -Eq '[[:space:]](127\\.0\\.0\\.1|0\\.0\\.0\\.0|::):8060[[:space:]]'"]
+      }
+    ]
+  },
+  {
+    "id": "service-discovery",
+    "section": "networking",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore local service discovery",
+    "summary": "Map two service names to their distinct loopback listeners.",
+    "scenario": "The inventory and checkout services share port 8130 on different loopback addresses. Add inventory.lab and checkout.lab to /etc/hosts so each hostname resolves to the service with the matching health response. Keep the existing entries.",
+    "hints": [
+      "Inspect the listeners using netstat -lnt and probe each address with wget.",
+      "Append one address and hostname pair per line to /etc/hosts. Then probe each hostname on port 8130."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "service-discovery.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.2:8130/health"],
+    "checks": [
+      {
+        "objective": "Resolve inventory.lab to the inventory service.",
+        "command": ["wget", "-qO-", "-T", "2", "http://inventory.lab:8130/health"],
+        "expected": "inventory"
+      },
+      {
+        "objective": "Resolve checkout.lab to the checkout service.",
+        "command": ["wget", "-qO-", "-T", "2", "http://checkout.lab:8130/health"],
+        "expected": "checkout"
+      }
+    ]
+  },
+  {
+    "id": "json-content-type",
+    "section": "networking",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Serve JSON with the correct content type",
+    "summary": "Fix the response metadata for a status endpoint without changing its URL or body.",
+    "scenario": "The status document at http://127.0.0.1:8151/status.data contains JSON, but clients see a plain-text Content-Type. Update the .data MIME mapping in /lab/httpd.conf to application/json, then reload the BusyBox HTTP server. Keep the URL and body unchanged.",
+    "hints": [
+      "The BusyBox configuration already contains the .data mapping. Change the MIME type after the colon.",
+      "Send SIGHUP to the process ID saved in /lab/httpd.pid. Use wget -S to inspect the new response headers."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "json-content-type.sh",
+    "ready": [
+      "wget",
+      "-qO-",
+      "-T",
+      "2",
+      "http://127.0.0.1:8151/status.data"
+    ],
+    "checks": [
+      {
+        "objective": "Return application/json in the Content-Type response header.",
+        "command": [
+          "sh",
+          "-ec",
+          "headers=$(wget -SO /dev/null -T 2 http://127.0.0.1:8151/status.data 2>&1); printf '%s\\n' \"$headers\" | tr -d '\\r' | awk 'tolower($1) == \"content-type:\" {print $2}'"
+        ],
+        "expected": "application/json"
+      },
+      {
+        "objective": "Keep the status document at the same URL with its original JSON body.",
+        "command": [
+          "wget",
+          "-qO-",
+          "-T",
+          "2",
+          "http://127.0.0.1:8151/status.data"
+        ],
+        "expected": "{\"state\":\"ready\"}"
+      }
+    ]
+  },
+  {
+    "id": "listener-boundaries",
+    "section": "networking",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Separate public and operations traffic",
+    "summary": "Give two HTTP listeners distinct content and verify the boundary.",
+    "scenario": "The storefront on 127.0.0.1:8070 and operations listener on 127.0.0.1:8071 currently share one document root. Set each listener's document root to its own directory using /lab/public-listener and /lab/ops-listener. Run restart-listeners to apply the changes.",
+    "hints": [
+      "Each listener file contains an address:port followed by a document root.",
+      "Inspect /lab/public and /lab/ops. Use wget -S to verify both the routes that should work and the routes that should return HTTP 404."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "listener-boundaries.sh",
+    "ready": ["sh", "-ec", "wget -qO- -T 1 http://127.0.0.1:8070/; wget -qO- -T 1 http://127.0.0.1:8071/metrics"],
+    "checks": [
+      {
+        "objective": "Serve the storefront on port 8070 and metrics on port 8071.",
+        "command": ["sh", "-ec", "wget -qO- -T 2 http://127.0.0.1:8070/; wget -qO- -T 2 http://127.0.0.1:8071/metrics"],
+        "expected": "storefront\nqueue_depth 7"
+      },
+      {
+        "objective": "Return HTTP 404 for metrics on the storefront listener and the storefront page on the operations listener.",
+        "command": ["sh", "-ec", "for url in http://127.0.0.1:8070/metrics http://127.0.0.1:8071/index.html; do wget -SO- -T 2 \"$url\" 2>&1 | grep -q 'HTTP/1\\.[01] 404'; done"]
+      },
+      {
+        "objective": "Set the public and operations listeners to their dedicated document roots.",
+        "command": ["sh", "-ec", "cat /lab/public-listener /lab/ops-listener"],
+        "expected": "127.0.0.1:8070 /lab/public\n127.0.0.1:8071 /lab/ops"
+      }
+    ]
+  },
+  {
+    "id": "client-failover",
+    "section": "networking",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Build a failover client",
+    "summary": "Try a replica when the preferred HTTP endpoint is unavailable.",
+    "scenario": "Write an executable /lab/bin/fetch-health that accepts a primary URL and a fallback URL. Print the first successful response, using a timeout of a few seconds per request. Return failure and produce no standard output if both requests fail. Live endpoints are on ports 8140 and 8141. Port 8142 has no listener.",
+    "hints": [
+      "BusyBox wget can print the response body and signal request failure through its exit code.",
+      "Only emit a response from a successful request. Try the fallback after a primary failure, and propagate failure if it also fails."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "client-failover.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8141/health"],
+    "checks": [
+      {
+        "objective": "Prefer the primary response when both endpoints are available.",
+        "command": ["/lab/bin/fetch-health", "http://127.0.0.1:8140/health", "http://127.0.0.1:8141/health"],
+        "expected": "primary"
+      },
+      {
+        "objective": "Return the replica response when the primary is unavailable.",
+        "command": ["/lab/bin/fetch-health", "http://127.0.0.1:8142/health", "http://127.0.0.1:8141/health"],
+        "expected": "replica"
+      },
+      {
+        "objective": "Exit unsuccessfully without standard output when both requests fail.",
+        "command": ["sh", "-ec", "test -x /lab/bin/fetch-health; if output=$(/lab/bin/fetch-health http://127.0.0.1:8142/health http://127.0.0.1:8143/health); then exit 1; fi; test -z \"$output\" "]
+      }
+    ]
+  },
+  {
+    "id": "audit-readiness",
+    "section": "networking",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Audit readiness across HTTP endpoints",
+    "summary": "Distinguish an application that is still starting from a request that failed.",
+    "scenario": "Write an executable /lab/bin/audit-readiness that accepts one or more HTTP URLs and checks each with a two-second timeout. In input order, print ready if a successful response body is ready, not-ready for another successful body, or request-failed for a failed request. Exit 0 when all are ready, 1 when at least one is not ready and the requests all succeeded, or 2 when any request failed. Keep checking after a failure.",
+    "hints": [
+      "Capture wget output and inspect its exit status before deciding what the body means.",
+      "Track the most severe outcome so a later successful request does not erase an earlier failure."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "audit-readiness.sh",
+    "ready": [
+      "wget",
+      "-qO-",
+      "-T",
+      "2",
+      "http://127.0.0.1:8152/ready"
+    ],
+    "checks": [
+      {
+        "objective": "Exit successfully when all responses report readiness.",
+        "command": [
+          "/lab/bin/audit-readiness",
+          "http://127.0.0.1:8152/ready",
+          "http://127.0.0.1:8152/ready"
+        ],
+        "expected": "ready\nready"
+      },
+      {
+        "objective": "Report an app that is starting and exit 1.",
+        "command": [
+          "sh",
+          "-ec",
+          "code=0; /lab/bin/audit-readiness http://127.0.0.1:8152/ready http://127.0.0.1:8152/starting || code=$?; test \"$code\" -eq 1"
+        ],
+        "expected": "ready\nnot-ready"
+      },
+      {
+        "objective": "Report failed HTTP requests, continue checking, and exit 2.",
+        "command": [
+          "sh",
+          "-ec",
+          "code=0; /lab/bin/audit-readiness http://127.0.0.1:8152/missing http://127.0.0.1:8152/starting http://127.0.0.1:8152/ready || code=$?; test \"$code\" -eq 2"
+        ],
+        "expected": "request-failed\nnot-ready\nready"
+      }
+    ]
+  },
+  {
+    "id": "kubernetes-service",
+    "section": "kubernetes",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Reconnect a Service to its Pods",
+    "summary": "Repair a selector and target port in a Kubernetes Service manifest.",
+    "scenario": "The catalog Deployment and Service are in /lab/deployment.yaml and /lab/service.yaml. The Service has no matching Pods, and it forwards to the wrong port. Update /lab/service.yaml to select the catalog Pods and target port 8080 while leaving the client-facing port at 80. Work on the local manifests.",
+    "hints": [
+      "Compare the Service selector with the Deployment's spec.template.metadata.labels.",
+      "The Service port is what clients use. The targetPort must match the container port. Inspect the file with kubectl patch --local -f /lab/service.yaml -p '{}' -o yaml."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "kubernetes-service.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Select the catalog Pods using only the app label.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/service.yaml", "-p", "{}", "-o", "jsonpath={.spec.selector}"],
+        "expected": "{\"app\":\"catalog\"}"
+      },
+      {
+        "objective": "Keep the catalog Service on port 80 and forward to port 8080.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/service.yaml", "-p", "{}", "-o", "jsonpath={.kind}:{.metadata.name}:{.spec.ports[0].port}:{.spec.ports[0].targetPort}"],
+        "expected": "Service:catalog:80:8080"
+      }
+    ]
+  },
+  {
+    "id": "kubernetes-overlay",
+    "section": "kubernetes",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore the production checkout overlay",
+    "summary": "Repair the production render after it fell back to the shared base settings.",
+    "scenario": "The rendered production checkout manifest has one replica, the old image, and no namespace. Inspect what the production overlay inherits before changing any shared files. The checkout Deployment is shared by multiple environments. Edit /lab/overlays/production so kubectl kustomize renders the Deployment in namespace production with three replicas and image example.invalid/checkout:2.4.1. Leave the base at one replica with image example.invalid/checkout:2.4.0 and no namespace.",
+    "hints": [
+      "Render /lab/base and /lab/overlays/production with kubectl kustomize to inspect what each directory produces.",
+      "Set namespace in the overlay and use Kustomize's replicas and images fields or an overlay patch to customize the Deployment."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "kubernetes-overlay.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Render the production Deployment in the right namespace with three replicas.",
+        "command": ["kubectl", "patch", "--local", "-k", "/lab/overlays/production", "-p", "{}", "-o", "jsonpath={.kind}:{.metadata.name}:{.metadata.namespace}:{.spec.replicas}"],
+        "expected": "Deployment:checkout:production:3"
+      },
+      {
+        "objective": "Render the new checkout image only in the production overlay.",
+        "command": ["kubectl", "patch", "--local", "-k", "/lab/overlays/production", "-p", "{}", "-o", "jsonpath={.spec.template.spec.containers[?(@.name==\"checkout\")].image}"],
+        "expected": "example.invalid/checkout:2.4.1"
+      },
+      {
+        "objective": "Keep the shared base namespace, replica count, and image settings unchanged.",
+        "command": ["kubectl", "patch", "--local", "-k", "/lab/base", "-p", "{}", "-o", "jsonpath={.metadata.namespace}:{.spec.replicas}:{.spec.template.spec.containers[0].image}"],
+        "expected": ":1:example.invalid/checkout:2.4.0"
+      }
+    ]
+  },
+  {
+    "id": "kubernetes-rollout",
+    "section": "kubernetes",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Repair an orders rollout that lost ready capacity",
+    "summary": "Correct the rollout budget and API probe before retrying the deployment.",
+    "scenario": "An orders rollout removed a healthy replica while replacement Pods failed readiness checks. Inspect the rollout budget and probe in the captured manifest before retrying the deploy. Prepare /lab/deployment.yaml for the orders rollout. Keep three replicas and use RollingUpdate with maxUnavailable 0 and maxSurge 1. Set the api container's readiness probe to GET /readyz on the named http port with failureThreshold 3. Give api CPU and memory requests of 100m and 128Mi and limits of 200m and 256Mi. Leave the metrics sidecar's image and resource requests unchanged.",
+    "hints": [
+      "The rollout budget is under spec.strategy. Zero unavailable and one surge let the controller start a replacement before taking an old Pod down.",
+      "Readiness and resources are per-container settings. Find api by name and reference http as a named port in the probe."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "kubernetes-rollout.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Keep three replicas and configure a rolling update with one surge and zero unavailable.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/deployment.yaml", "-p", "{}", "-o", "jsonpath={.spec.replicas}:{.spec.strategy.type}:{.spec.strategy.rollingUpdate.maxSurge}:{.spec.strategy.rollingUpdate.maxUnavailable}"],
+        "expected": "3:RollingUpdate:1:0"
+      },
+      {
+        "objective": "Check API readiness on /readyz using port http and three failures.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/deployment.yaml", "-p", "{}", "-o", "jsonpath={range .spec.template.spec.containers[?(@.name==\"api\")]}{.readinessProbe.httpGet.path}:{.readinessProbe.httpGet.port}:{.readinessProbe.failureThreshold}{end}"],
+        "expected": "/readyz:http:3"
+      },
+      {
+        "objective": "Set the API's CPU and memory requests and limits.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/deployment.yaml", "-p", "{}", "-o", "jsonpath={range .spec.template.spec.containers[?(@.name==\"api\")]}{.resources.requests.cpu}:{.resources.requests.memory}:{.resources.limits.cpu}:{.resources.limits.memory}{end}"],
+        "expected": "100m:128Mi:200m:256Mi"
+      },
+      {
+        "objective": "Preserve the metrics sidecar's image and resource requests.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/deployment.yaml", "-p", "{}", "-o", "jsonpath={range .spec.template.spec.containers[?(@.name==\"metrics\")]}{.image}:{.resources.requests.cpu}:{.resources.requests.memory}{end}"],
+        "expected": "example.invalid/orders-metrics:1.1.0:25m:32Mi"
+      }
+    ]
+  },
+  {
+    "id": "kubernetes-configmap-key",
+    "section": "kubernetes",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover a worker with missing configuration",
+    "summary": "Read a Pod event and repair a required environment variable reference.",
+    "scenario": "A fulfillment worker never starts after a configuration change. Read the captured event in /lab/pod-events.txt, then inspect /lab/pod.yaml and /lab/configmap.yaml. Fix the worker's WORK_QUEUE reference to use the key that already exists. Keep the reference required and preserve the shared ConfigMap.",
+    "hints": [
+      "The event names the missing key and the ConfigMap where the kubelet looked for it.",
+      "The environment variable name stays WORK_QUEUE. Change the referenced key under valueFrom.configMapKeyRef."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "kubernetes-configmap-key.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Use the existing queue key as a required ConfigMap reference.",
+        "command": [
+          "sh",
+          "-ec",
+          "actual=$(kubectl patch --local -f /lab/pod.yaml -p '{}' -o 'jsonpath={.kind}:{.metadata.name}:{.metadata.namespace}:{range .spec.containers[?(@.name==\"worker\")].env[?(@.name==\"WORK_QUEUE\")]}{.value}:{.valueFrom.configMapKeyRef.name}:{.valueFrom.configMapKeyRef.key}:{.valueFrom.configMapKeyRef.optional}{end}'); case \"$actual\" in 'Pod:dispatch-worker:fulfillment::worker-runtime:QUEUE_NAME:'|'Pod:dispatch-worker:fulfillment::worker-runtime:QUEUE_NAME:false') exit 0 ;; *) exit 1 ;; esac"
+        ]
+      },
+      {
+        "objective": "Keep the shared ConfigMap and both existing values intact.",
+        "command": [
+          "kubectl",
+          "patch",
+          "--local",
+          "-f",
+          "/lab/configmap.yaml",
+          "-p",
+          "{}",
+          "-o",
+          "jsonpath={.metadata.namespace}:{.metadata.name}:{.data}"
+        ],
+        "expected": "fulfillment:worker-runtime:{\"LOG_LEVEL\":\"info\",\"QUEUE_NAME\":\"dispatch-v2\"}"
+      }
+    ]
+  },
+  {
+    "id": "kubernetes-batch-scheduling",
+    "section": "kubernetes",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Unstick a pending batch export",
+    "summary": "Use scheduler events and node inventory to place a Job on its intended worker.",
+    "scenario": "The billing export Job is stuck Pending. Use /lab/scheduler-events.txt and /lab/node-inventory.txt to repair /lab/job.yaml. Select nodes with the export worker's storage class and tolerate only its specific taint. Preserve the exporter's CPU and memory requests.",
+    "hints": [
+      "The Job's Pod template selects a storage label that none of the listed nodes has. Find the worker reserved for exports.",
+      "A nodeSelector restricts placement. A toleration for the exact key, value, and effect lets the Pod use the tainted worker."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "kubernetes-batch-scheduling.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Select the export storage class without hard-coding a node name.",
+        "command": [
+          "kubectl",
+          "patch",
+          "--local",
+          "-f",
+          "/lab/job.yaml",
+          "-p",
+          "{}",
+          "-o",
+          "jsonpath={.kind}:{.metadata.name}:{.spec.template.spec.nodeSelector}:{.spec.template.spec.nodeName}"
+        ],
+        "expected": "Job:statement-export:{\"storage\":\"fast\"}:"
+      },
+      {
+        "objective": "Tolerate only the dedicated batch worker's NoSchedule taint.",
+        "command": [
+          "sh",
+          "-ec",
+          "actual=$(kubectl patch --local -f /lab/job.yaml -p '{}' -o 'jsonpath={range .spec.template.spec.tolerations[*]}{.key}:{.operator}:{.value}:{.effect}{\";\"}{end}'); case \"$actual\" in 'dedicated:Equal:batch:NoSchedule;'|'dedicated::batch:NoSchedule;') exit 0 ;; *) exit 1 ;; esac"
+        ]
+      },
+      {
+        "objective": "Preserve the exporter's CPU and memory requests.",
+        "command": [
+          "kubectl",
+          "patch",
+          "--local",
+          "-f",
+          "/lab/job.yaml",
+          "-p",
+          "{}",
+          "-o",
+          "jsonpath={range .spec.template.spec.containers[?(@.name==\"exporter\")]}{.resources.requests.cpu}:{.resources.requests.memory}{end}"
+        ],
+        "expected": "250m:128Mi"
+      }
+    ]
+  },
+  {
+    "id": "kubernetes-release-rbac",
+    "section": "kubernetes",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore release access with least privilege",
+    "summary": "Trace a forbidden deployment request and narrow a namespace Role to one workload.",
+    "scenario": "A storefront release agent gets a Forbidden response. Use /lab/release-log.txt to identify the ServiceAccount and repair /lab/binding.yaml and /lab/role.yaml. Use one Role rule to grant that account permission to get and patch the checkout-api Deployment in storefront. Remove the other permissions.",
+    "hints": [
+      "The identity in the error ends with the ServiceAccount name. Check the RoleBinding subject and keep the binding in storefront.",
+      "Use a named-resource rule for apps Deployments with resourceNames set to checkout-api. The agent only needs get and patch."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "kubernetes-release-rbac.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Bind the storefront release-bot ServiceAccount to the namespace Role.",
+        "command": [
+          "kubectl",
+          "patch",
+          "--local",
+          "-f",
+          "/lab/binding.yaml",
+          "-p",
+          "{}",
+          "-o",
+          "jsonpath={.kind}:{.metadata.namespace}:{.roleRef.apiGroup}:{.roleRef.kind}:{.roleRef.name}:{.subjects}"
+        ],
+        "expected": "RoleBinding:storefront:rbac.authorization.k8s.io:Role:rollout-agent:[{\"kind\":\"ServiceAccount\",\"name\":\"release-bot\",\"namespace\":\"storefront\"}]"
+      },
+      {
+        "objective": "Limit the Role to get and patch on checkout-api, with no extra rules.",
+        "command": [
+          "sh",
+          "-ec",
+          "actual=$(kubectl patch --local -f /lab/role.yaml -p '{}' -o 'jsonpath={.kind}:{.metadata.namespace}:{.metadata.name}:{range .rules[*]}{.apiGroups}:{.resources}:{.resourceNames}:{.verbs}:{.nonResourceURLs}{\";\"}{end}'); case \"$actual\" in 'Role:storefront:rollout-agent:[\"apps\"]:[\"deployments\"]:[\"checkout-api\"]:[\"get\",\"patch\"]:;'|'Role:storefront:rollout-agent:[\"apps\"]:[\"deployments\"]:[\"checkout-api\"]:[\"patch\",\"get\"]:;') exit 0 ;; *) exit 1 ;; esac"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linux-process-streams",
+    "section": "linux",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover warnings missing from a worker report",
+    "summary": "Separate the worker's job totals from the warnings needed to investigate retries.",
+    "scenario": "A batch worker reports completed jobs, but its retry warnings are missing from the result log. Capture both streams from the same run for triage. Run /lab/worker.sh. Save standard output to /lab/result.log and standard error to /lab/warnings.log.",
+    "hints": [
+      "The shell assigns descriptors 1 and 2 to standard output and standard error.",
+      "Redirect each descriptor to its own file in the same command."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-process-streams.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/result.log.",
+        "command": ["cat", "/lab/result.log"],
+        "expected": "processed 4 jobs"
+      },
+      {
+        "objective": "Write the expected contents to /lab/warnings.log.",
+        "command": ["cat", "/lab/warnings.log"],
+        "expected": "retry scheduled"
+      }
+    ]
+  },
+  {
+    "id": "linux-crlf-script",
+    "section": "linux",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Repair a script copied from Windows",
+    "summary": "Make an executable shell script portable by fixing its line endings.",
+    "scenario": "The executable /lab/nightly has CRLF line endings and fails when launched directly. Convert the line endings to LF. Keep the shebang, permissions, and output.",
+    "hints": [
+      "Inspect the first line with od -c.",
+      "tr -d can remove carriage returns. Write the result to a temporary file before copying it back."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-crlf-script.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Run the executable directly with its original behavior.",
+        "command": ["/lab/nightly"],
+        "expected": "nightly-ready"
+      },
+      {
+        "objective": "Remove every carriage return.",
+        "command": ["sh", "-ec", "test \"$(tr -cd \"\\r\" < /lab/nightly | wc -c)\" -eq 0"]
+      }
+    ]
+  },
+  {
+    "id": "linux-hardlink-checkpoint",
+    "section": "linux",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Keep a checkpoint under a second name",
+    "summary": "Create a hard link so either path can access the same inode.",
+    "scenario": "Create /lab/recovery/checkpoint as a hard link to /lab/current/checkpoint. Keep both paths and preserve the content.",
+    "hints": [
+      "A hard link is another name for the same inode.",
+      "Use ln without -s and compare inode numbers with ls -i."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-hardlink-checkpoint.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Give both regular files the same inode.",
+        "command": ["sh", "-ec", "test ! -L /lab/recovery/checkpoint; test /lab/current/checkpoint -ef /lab/recovery/checkpoint"]
+      },
+      {
+        "objective": "Write the expected contents to /lab/recovery/checkpoint.",
+        "command": ["cat", "/lab/recovery/checkpoint"],
+        "expected": "offset=47"
+      }
+    ]
+  },
+  {
+    "id": "linux-host-inventory",
+    "section": "linux",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Merge two host inventories",
+    "summary": "Combine inventory exports into one sorted list without duplicates.",
+    "scenario": "Merge /lab/east.txt and /lab/west.txt into /lab/hosts.txt. Use one hostname per line, omit blank lines, and sort alphabetically.",
+    "hints": [
+      "cat can read both input files in one command.",
+      "Filter empty lines and use sort -u to sort and deduplicate."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-host-inventory.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/hosts.txt.",
+        "command": ["cat", "/lab/hosts.txt"],
+        "expected": "api-1\ncache-1\nproxy-1\nrelay-2"
+      }
+    ]
+  },
+  {
+    "id": "linux-compressed-events",
+    "section": "linux",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover failed job IDs after log rotation",
+    "summary": "Check both the live and compressed logs to build a list of jobs to investigate.",
+    "scenario": "The batch started failing before the event log rotated. The current log alone misses some failed jobs, while a few IDs may appear in both logs. Scan /lab/events.log and /lab/events.log.1.gz. Each record is STATUS JOB. Write unique FAILED job IDs in alphabetical order to /lab/failed.txt.",
+    "hints": [
+      "Use gzip -dc to read the rotated file without modifying it.",
+      "Use awk to match the status column exactly before sorting job IDs."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-compressed-events.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/failed.txt.",
+        "command": ["cat", "/lab/failed.txt"],
+        "expected": "batch-03\nbatch-11"
+      },
+      {
+        "objective": "Keep the rotated log compressed.",
+        "command": ["gzip", "-t", "/lab/events.log.1.gz"]
+      }
+    ]
+  },
+  {
+    "id": "linux-cron-window",
+    "section": "linux",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Stop a collector running outside its scheduled window",
+    "summary": "Fix the collector's cron entry after it ran during an unattended period.",
+    "scenario": "The collector is running on weekends and after the weekday morning handoff. The current schedule in /lab/worker.crontab is the evidence for both symptoms. Edit /lab/worker.crontab so /lab/collect runs at minutes 10 and 40 during hours 07 through 09, Monday through Friday. This lab expects one entry using lists and ranges.",
+    "hints": [
+      "The first five fields are minute, hour, day of month, month, and day of week.",
+      "Use a comma for the two minutes, a range for hours, and weekday numbers 1 through 5."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-cron-window.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Set the exact schedule and keep the original command.",
+        "command": ["sh", "-ec", "awk 'NF && $1 !~ /^#/ {print $1, $2, $3, $4, $5, $6; if (NF != 6) exit 1}' /lab/worker.crontab"],
+        "expected": "10,40 7-9 * * 1-5 /lab/collect"
+      }
+    ]
+  },
+  {
+    "id": "linux-protect-shared-drop",
+    "section": "linux",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Protect a shared drop directory",
+    "summary": "Set the sticky bit so users can create files without removing other users' files.",
+    "scenario": "Make /lab/drop writable and searchable by everyone, but protect users' files from deletion by other ordinary users. Keep the existing handoff file.",
+    "hints": [
+      "Inspect the current octal mode with stat.",
+      "The sticky bit on a shared directory is shown by a trailing t in ls -ld."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-protect-shared-drop.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Use the shared-directory mode including the sticky bit.",
+        "command": ["stat", "-c", "%a", "/lab/drop"],
+        "expected": "1777"
+      },
+      {
+        "objective": "Write the expected contents to /lab/drop/handoff.txt.",
+        "command": ["cat", "/lab/drop/handoff.txt"],
+        "expected": "night batch"
+      }
+    ]
+  },
+  {
+    "id": "linux-umask-launcher",
+    "section": "linux",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Set safe defaults for new exports",
+    "summary": "Scope a restrictive umask to a single export launcher.",
+    "scenario": "Edit executable /lab/export so its newly created files have mode 640 and directories 750, even when the caller sets umask 000. Keep the supplied output path argument.",
+    "hints": [
+      "umask subtracts permissions from application defaults.",
+      "Set umask inside the launcher before it creates either path."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-umask-launcher.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Create an export with the requested modes and contents.",
+        "command": ["sh", "-ec", "umask 000; temp=$(mktemp -d); trap 'rm -rf \"$temp\"' EXIT; /lab/export \"$temp/target\"; stat -c %a \"$temp/target\" \"$temp/target/result\"; cat \"$temp/target/result\""],
+        "expected": "750\n640\nledger"
+      }
+    ]
+  },
+  {
+    "id": "linux-atomic-report",
+    "section": "linux",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Prevent a failed export from wiping the last report",
+    "summary": "Make report publication atomic so readers keep access to the last successful result.",
+    "scenario": "A producer failed mid-export and left readers with a truncated report. The next failed run must leave the last complete report available. Write executable /lab/publish-report. It takes an output path and a producer command with arguments. Replace the report with the producer's stdout only when the producer exits 0. On failure, return a nonzero status, preserve the old file, and remove temporary files.",
+    "hints": [
+      "Put the temporary file beside the report so the final rename stays on one filesystem.",
+      "Capture the producer's status and rename only on success. A trap can clean up on both paths."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-atomic-report.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Replace the existing report after a successful command.",
+        "command": ["sh", "-ec", "dir=$(mktemp -d); trap 'rm -rf \"$dir\"' EXIT; echo old > \"$dir/my report\"; /lab/publish-report \"$dir/my report\" printf \"%s\\n\" new; cat \"$dir/my report\""],
+        "expected": "new"
+      },
+      {
+        "objective": "Preserve the report and clean up after a producer writes and then fails.",
+        "command": ["sh", "-ec", "dir=$(mktemp -d); trap 'rm -rf \"$dir\"' EXIT; echo previous > \"$dir/out\"; if /lab/publish-report \"$dir/out\" sh -c \"echo partial; exit 3\"; then exit 1; fi; test \"$(find \"$dir\" -type f | wc -l)\" -eq 1; cat \"$dir/out\""],
+        "expected": "previous"
+      }
+    ]
+  },
+  {
+    "id": "linux-pipeline-status",
+    "section": "linux",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Detect failures hidden in a pipeline",
+    "summary": "Propagate a producer failure even when its downstream filter succeeds.",
+    "scenario": "Fix /lab/classify, which reads a file through /lab/feed and counts INFO lines. Preserve its successful output and make the launcher return nonzero when the producer cannot open the input.",
+    "hints": [
+      "By default a shell pipeline returns the status of its last command.",
+      "BusyBox ash supports set -o pipefail."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-pipeline-status.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Count INFO rows in a readable log.",
+        "command": ["/lab/classify", "/lab/app.log"],
+        "expected": "2"
+      },
+      {
+        "objective": "Return failure when the upstream file is absent.",
+        "command": ["sh", "-ec", "test -x /lab/classify; if /lab/classify /lab/absent >/dev/null 2>&1; then exit 1; fi"]
+      }
+    ]
+  },
+  {
+    "id": "linux-serialized-counter",
+    "section": "linux",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Serialize two worker updates",
+    "summary": "Make a file-backed counter safe when two tasks run together.",
+    "scenario": "Fix /lab/increment, which increments an integer in the file supplied as its only argument. Concurrent calls must all succeed without losing increments. Keep locks scoped to the supplied file and clean them up.",
+    "hints": [
+      "The read, increment, and write form one critical section.",
+      "mkdir can acquire a lock atomically. Wait when the lock already exists, and remove it when the command exits."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "linux-serialized-counter.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Run four increments against the same counter without losing an update.",
+        "command": ["sh", "-ec", "dir=$(mktemp -d); trap 'rm -rf \"$dir\"' EXIT; echo 7 > \"$dir/counter\"; pids=\"\"; for i in 1 2 3 4; do /lab/increment \"$dir/counter\" & pids=\"$pids $!\"; done; for pid in $pids; do wait \"$pid\"; done; test \"$(find \"$dir\" -type d | wc -l)\" -eq 1; cat \"$dir/counter\""],
+        "expected": "11"
+      }
+    ]
+  },
+  {
+    "id": "devops-fill-disk-report",
+    "section": "devops",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find what filled the volume",
+    "summary": "Identify the directory consuming space from a captured disk report.",
+    "scenario": "The telemetry volume crossed its capacity alarm. Read /lab/usage.txt and record the largest directory path in /lab/culprit.txt. Values are all in KiB.",
+    "hints": [
+      "Compare the first column numerically.",
+      "The last field is the directory path."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-fill-disk-report.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/culprit.txt.",
+        "command": ["cat", "/lab/culprit.txt"],
+        "expected": "/var/cache/indexer"
+      }
+    ]
+  },
+  {
+    "id": "devops-repair-watchdog",
+    "section": "devops",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Repair a watchdog launched from the wrong directory",
+    "summary": "Use service logs to fix a relative-path failure in a watchdog.",
+    "scenario": "The watchdog works from /lab/agent but fails from another directory. Inspect /lab/service.log and fix executable /lab/run-watchdog. Start /lab/agent/check from its own directory and forward every argument.",
+    "hints": [
+      "A launcher inherits its caller's working directory.",
+      "Change directories before executing the check and forward arguments with \"$@\"."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-repair-watchdog.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Run from another directory without splitting arguments.",
+        "command": ["sh", "-ec", "cd /tmp; /lab/run-watchdog \"--probe\" \"edge collector\""],
+        "expected": "collector=ready\n2\n--probe\nedge collector"
+      }
+    ]
+  },
+  {
+    "id": "devops-event-timeline",
+    "section": "devops",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Reconstruct an incident timeline",
+    "summary": "Combine two UTC event streams and remove duplicate events.",
+    "scenario": "An ingest outage appears in /lab/gateway.log and /lab/indexer.log. Merge both into /lab/timeline.log in chronological order, one copy of each event. UTC timestamps use the same sortable format.",
+    "hints": [
+      "Each event starts with an ISO-formatted timestamp.",
+      "Sort both inputs together and remove exact duplicates."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-event-timeline.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/timeline.log.",
+        "command": ["cat", "/lab/timeline.log"],
+        "expected": "2026-01-09T10:01:00Z queue rising\n2026-01-09T10:02:00Z timeout budget exceeded\n2026-01-09T10:03:00Z worker restored\n2026-01-09T10:04:00Z traffic normal"
+      }
+    ]
+  },
+  {
+    "id": "devops-restore-monitor-input",
+    "section": "devops",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore a missing monitor input",
+    "summary": "Recover a monitor after its input file was moved.",
+    "scenario": "The monitor cannot find /lab/active/thresholds.txt. Restore it from /lab/recovery/thresholds.txt without modifying the recovery copy. Keep the recovered file readable only by its owner.",
+    "hints": [
+      "The diagnostics point to a missing file, so start by comparing the two directories.",
+      "Copy the file to the original path and use mode 600."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-restore-monitor-input.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/active/thresholds.txt.",
+        "command": ["cat", "/lab/active/thresholds.txt"],
+        "expected": "latency_ms=250\nerror_percent=2"
+      },
+      {
+        "objective": "Preserve the recovery copy.",
+        "command": ["cat", "/lab/recovery/thresholds.txt"],
+        "expected": "latency_ms=250\nerror_percent=2"
+      },
+      {
+        "objective": "Restrict the recovered file to its owner.",
+        "command": ["stat", "-c", "%a", "/lab/active/thresholds.txt"],
+        "expected": "600"
+      }
+    ]
+  },
+  {
+    "id": "devops-queue-trend",
+    "section": "devops",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "title": "Distinguish a growing backlog from brief queue spikes",
+    "summary": "Use recorded queue depths to tune an alarm after repeated false pages.",
+    "scenario": "Brief queue spikes have been paging on-call even when workers catch up immediately. Compare the recorded depths in /lab/spiky and /lab/growing before replacing the alarm. Write executable /lab/bin/queue-alarm accepting a file of one integer depth per line. Print alarm only if any three consecutive readings are at least 100. Otherwise print normal. The monitoring system supplies valid integers.",
+    "hints": [
+      "Keep a count of consecutive readings at or above the threshold.",
+      "A reading below threshold resets the streak."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-queue-trend.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Flag sustained backlog growth.",
+        "command": ["/lab/bin/queue-alarm", "/lab/growing"],
+        "expected": "alarm"
+      },
+      {
+        "objective": "Avoid alerting on separated spikes.",
+        "command": ["/lab/bin/queue-alarm", "/lab/spiky"],
+        "expected": "normal"
+      },
+      {
+        "objective": "Include samples exactly at the threshold.",
+        "command": ["/lab/bin/queue-alarm", "/lab/edge"],
+        "expected": "alarm"
+      }
+    ]
+  },
+  {
+    "id": "devops-metrics-counter-reset",
+    "section": "devops",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "title": "Recover the event count after a counter reset",
+    "summary": "Reconstruct the increase across process restarts using captured counter readings.",
+    "scenario": "The worker restarted during an incident, resetting its counter and making the first and last dashboard samples misleading. Use the captured sequence in /lab/restarted to confirm how the count changes across resets. Write executable /lab/bin/count-increments accepting successive nonnegative integer counter readings, oldest first. Count the increase after the first observation. A decrease means reset to zero, so the current reading is the increase since reset. Print the total.",
+    "hints": [
+      "The first sample is the baseline, not an increment.",
+      "After a reset, add the new count rather than subtracting the previous value."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-metrics-counter-reset.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Account for both counter resets.",
+        "command": ["/lab/bin/count-increments", "/lab/restarted"],
+        "expected": "20"
+      },
+      {
+        "objective": "Handle an uninterrupted counter.",
+        "command": ["/lab/bin/count-increments", "/lab/steady"],
+        "expected": "13"
+      },
+      {
+        "objective": "Return zero when only a baseline was observed.",
+        "command": ["/lab/bin/count-increments", "/lab/single"],
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "id": "devops-restore-last-good-state",
+    "section": "devops",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "title": "Recover from the newest intact snapshot",
+    "summary": "Compare available snapshots against trusted checksums before restoring.",
+    "scenario": "The service state under /lab/live is corrupt. /lab/snapshots contains snapshots named by date and /lab/trusted.sha256 lists their expected digests. Restore the newest snapshot that passes verification as /lab/live/state.txt. Leave the snapshots in place.",
+    "hints": [
+      "Check the newest snapshot first, then work backward through the dates.",
+      "Run sha256sum from /lab/snapshots when comparing bare filenames."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-restore-last-good-state.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/live/state.txt.",
+        "command": ["cat", "/lab/live/state.txt"],
+        "expected": "offset=41"
+      },
+      {
+        "objective": "Keep the three original snapshot files available.",
+        "command": ["sh", "-ec", "test \"$(find /lab/snapshots -type f | wc -l)\" -eq 3"]
+      }
+    ]
+  },
+  {
+    "id": "devops-group-alerts",
+    "section": "devops",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find which alerts are still firing",
+    "summary": "Reconcile repeated pages and recovery events into a list of components still affected.",
+    "scenario": "An incident generated repeated pages and recovery notices for the same components. On-call needs the current state before deciding which components still need attention. The alert stream in /lab/alerts.txt uses COMPONENT STATUS. An OK row clears the corresponding alarm. Use the latest row for each component and write only firing component names, sorted, to /lab/firing.txt.",
+    "hints": [
+      "The last status per component is the one that matters.",
+      "Store each component's current state in an awk array."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-group-alerts.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/firing.txt.",
+        "command": ["cat", "/lab/firing.txt"],
+        "expected": "api\nedge"
+      }
+    ]
+  },
+  {
+    "id": "devops-resume-recovery",
+    "section": "devops",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Resume a recovery runbook after a partial failure",
+    "summary": "Use the recovery plan and step runner to avoid replaying completed work.",
+    "scenario": "Ingest is down. The recovery plan in /lab/plan.txt mounts the volume before rebuilding the index. The supplied step runner can fail at the rebuild, so a retry needs to pick up from that point. Write executable /lab/bin/recover taking a plan file, a journal path, and a step runner. Each nonempty plan line is a step ID. Run each unrecorded step with its ID as an argument. Append only successful IDs, then stop on the first failure.",
+    "hints": [
+      "Look up each completed step as a whole line so a similar ID does not count.",
+      "Append to the journal only after the step runner exits successfully."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-resume-recovery.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Record the first successful step and resume without repeating it.",
+        "command": ["sh", "-ec", "test -x /lab/bin/recover; rm -f /tmp/attempts /tmp/rebuild-allowed /tmp/recovery-journal; if /lab/bin/recover /lab/plan.txt /tmp/recovery-journal /lab/bin/step; then exit 1; fi; test \"$(cat /tmp/recovery-journal)\" = mount-volume; touch /tmp/rebuild-allowed; /lab/bin/recover /lab/plan.txt /tmp/recovery-journal /lab/bin/step; cat /tmp/attempts"],
+        "expected": "mount-volume\nrebuild-index\nrebuild-index\nreopen-ingest"
+      }
+    ]
+  },
+  {
+    "id": "devops-alert-window",
+    "section": "devops",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Separate brief spikes from a sustained outage",
+    "summary": "Compute a rolling error ratio across unequal per-minute request counts.",
+    "scenario": "Write executable /lab/bin/window-alarm accepting REQUESTS ERRORS rows in time order. Print alarm when any full three-row window has a total error rate above 5%, otherwise normal. Ignore partial windows and ones with no requests. Each row contains valid nonnegative integers.",
+    "hints": [
+      "Sum requests and errors across the full window before comparing their ratio.",
+      "Keep three recent rows. Above 5% is a strict comparison."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-alert-window.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Detect a full high-error window later in the stream.",
+        "command": ["/lab/bin/window-alarm", "/lab/outage"],
+        "expected": "alarm"
+      },
+      {
+        "objective": "Ignore a weighted spike, the exact boundary, and partial windows.",
+        "command": ["sh", "-ec", "for input in spike boundary short; do /lab/bin/window-alarm \"/lab/$input\"; done"],
+        "expected": "normal\nnormal\nnormal"
+      }
+    ]
+  },
+  {
+    "id": "devops-config-incident-drift",
+    "section": "devops",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Identify configuration drift during an outage",
+    "summary": "Compare a healthy baseline against an incident snapshot by setting name.",
+    "scenario": "Write executable /lab/bin/drift taking baseline and live snapshots of unique KEY=VALUE lines. Print ADD KEY=VALUE, REMOVE KEY, or CHANGE KEY=VALUE for each drift in the live file. Sort by KEY, omit unchanged keys, and preserve equals signs inside values.",
+    "hints": [
+      "Track both files by key and distinguish missing keys from empty values.",
+      "Emit the key as a temporary sort column before formatting the final output."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "devops-config-incident-drift.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Report additions, removals, and changes with their full values.",
+        "command": ["/lab/bin/drift", "/lab/baseline.env", "/lab/incident.env"],
+        "expected": "CHANGE BANNER=new=yes\nREMOVE LEGACY\nADD TRACE=off"
+      },
+      {
+        "objective": "Produce no output when the two snapshots are identical.",
+        "command": ["/lab/bin/drift", "/lab/baseline.env", "/lab/baseline.env"],
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "id": "net-http-head",
+    "section": "networking",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Verify the advertised size of a suspected partial export",
+    "summary": "Read the report's response headers without restarting a download.",
+    "scenario": "A report consumer suspects its download was cut short and needs the size the origin advertises to compare with the saved copy. A service at 127.0.0.1:8160 serves /report.txt. Send a HEAD request and put the Content-Length value alone in /lab/length.txt. Compare it with /lab/download/report.txt and write the number of missing bytes to /lab/missing.txt. Preserve the saved copy.",
+    "hints": [
+      "wget --spider -S can inspect an endpoint without saving its body.",
+      "Read the Content-Length response header and record its numeric value."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-head.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8160/report.txt"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/length.txt.",
+        "command": ["cat", "/lab/length.txt"],
+        "expected": "13"
+      },
+      {
+        "objective": "Report the missing byte count and preserve the partial download.",
+        "command": [
+          "sh",
+          "-ec",
+          "test \"$(cat /lab/download/report.txt)\" = daily-; test \"$(wc -c < /lab/download/report.txt)\" -eq 6; cat /lab/missing.txt"
+        ],
+        "expected": "7"
+      }
+    ]
+  },
+  {
+    "id": "net-http-redirect-report",
+    "section": "networking",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Trace a redirect that broke the docs monitor",
+    "summary": "Capture the first redirect target so the monitor can probe the canonical path.",
+    "scenario": "The published docs page still works in a browser, but a monitor that doesn't follow redirects reports it unavailable. Check where the server sends a request for the old probe URL. Request http://127.0.0.1:8161/docs and inspect the first response. Write its Location path alone to /lab/location.txt. Preserve the published docs page.",
+    "hints": [
+      "wget -S shows headers from a redirect even when it follows the new URL.",
+      "Look for the first Location header. Record only the path if the server sends an absolute URL."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-redirect-report.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8161/docs/"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/location.txt.",
+        "command": ["cat", "/lab/location.txt"],
+        "expected": "/docs/"
+      },
+      {
+        "objective": "Keep the documentation reachable.",
+        "command": ["wget", "-qO-", "http://127.0.0.1:8161/docs/"],
+        "expected": "service manual"
+      }
+    ]
+  },
+  {
+    "id": "net-http-body-size",
+    "section": "networking",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Measure the payload sent by a service",
+    "summary": "Download a response and count the exact bytes received.",
+    "scenario": "Fetch /payload from 127.0.0.1:8162 into /lab/payload.bin. Write the byte count as a plain integer to /lab/bytes.txt. Preserve the payload's binary bytes.",
+    "hints": [
+      "Use wget -O to save the response directly to a file.",
+      "wc -c reports bytes. A shell variable is not suitable for preserving NUL bytes."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-body-size.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8162/health"],
+    "checks": [
+      {
+        "objective": "Save the exact binary response.",
+        "command": ["cmp", "/lab/www/payload", "/lab/payload.bin"]
+      },
+      {
+        "objective": "Write the expected contents to /lab/bytes.txt.",
+        "command": ["cat", "/lab/bytes.txt"],
+        "expected": "5"
+      }
+    ]
+  },
+  {
+    "id": "net-escape-artifact-path",
+    "section": "networking",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover an incident report the collector can't fetch",
+    "summary": "Repair the report URL after the collector started requesting the wrong path.",
+    "scenario": "During incident handoff, /lab/fetch-report requests a URL for a report that the local server stores under a different name. Compare the script with the published filename. Repair executable /lab/fetch-report so it retrieves the file audit notes.txt from 127.0.0.1:8163 and prints its body. Preserve the filename on the server.",
+    "hints": [
+      "Shell quoting and URL encoding solve different problems.",
+      "A literal space in a URL path is encoded as %20."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-escape-artifact-path.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8163/audit%20notes.txt"],
+    "checks": [
+      {
+        "objective": "Retrieve the named report through HTTP.",
+        "command": ["/lab/fetch-report"],
+        "expected": "incident audit notes"
+      },
+      {
+        "objective": "Keep the published file at its original path.",
+        "command": ["test", "-f", "/lab/www/audit notes.txt"]
+      }
+    ]
+  },
+  {
+    "id": "net-http-auth-monitor",
+    "section": "networking",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore an authenticated monitor",
+    "summary": "Pass the lab monitor's test credentials to a protected endpoint.",
+    "scenario": "Repair /lab/monitor so it reads the test credentials from /lab/monitor.env, sends HTTP Basic authentication on loopback, and prints the report. The server must still require authentication.",
+    "hints": [
+      "HTTP Basic sends Base64 of username:password in the Authorization header.",
+      "Read the provided values at launch so rotating the credentials file does not require editing the monitor."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-auth-monitor.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8164/health"],
+    "checks": [
+      {
+        "objective": "Fetch the protected report using the provided credentials.",
+        "command": ["/lab/monitor"],
+        "expected": "queue_depth=7"
+      },
+      {
+        "objective": "Keep the protected endpoint inaccessible without credentials.",
+        "command": ["sh", "-ec", "if wget -qO /dev/null http://127.0.0.1:8164/metrics/report; then exit 1; fi"]
+      }
+    ]
+  },
+  {
+    "id": "net-http-status-inventory",
+    "section": "networking",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Record response codes across routes",
+    "summary": "Write a small probe that records HTTP status even for unsuccessful responses.",
+    "scenario": "Write executable /lab/probe-code taking one HTTP URL. Print its first HTTP response status as a three-digit code and exit 0 for any received response. Exit nonzero if no HTTP response arrives.",
+    "hints": [
+      "Use wget -S and capture both output streams because response headers are on stderr.",
+      "The wget exit code alone cannot distinguish a server's 404 from a connection failure."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-status-inventory.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8165/health"],
+    "checks": [
+      {
+        "objective": "Distinguish a successful response, a redirect, and a missing route.",
+        "command": ["sh", "-ec", "for route in health docs missing; do /lab/probe-code \"http://127.0.0.1:8165/$route\"; done"],
+        "expected": "200\n302\n404"
+      },
+      {
+        "objective": "Report authentication failures and reject a connection without an HTTP response.",
+        "command": ["sh", "-ec", "test -x /lab/probe-code; /lab/probe-code http://127.0.0.1:8165/private/item; if /lab/probe-code http://127.0.0.1:8166/ >/dev/null; then exit 1; fi"],
+        "expected": "401"
+      }
+    ]
+  },
+  {
+    "id": "net-http-query-client",
+    "section": "networking",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Build a query without breaking argument boundaries",
+    "summary": "Construct a GET request with two separate query parameters.",
+    "scenario": "Write executable /lab/request-report taking a format and a numeric row limit. Call http://127.0.0.1:8167/cgi-bin/report with format and limit in that order. Print the response unchanged. Inputs use ASCII letters for format and decimal digits for limit.",
+    "hints": [
+      "Quote the full URL so & is part of the query string.",
+      "The CGI endpoint echoes the exact query, which can help debug missing parameters."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-query-client.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8167/cgi-bin/report"],
+    "checks": [
+      {
+        "objective": "Send the CSV request with its requested row count.",
+        "command": ["/lab/request-report", "csv", "2"],
+        "expected": "format=csv&limit=2"
+      },
+      {
+        "objective": "Build the query from the actual arguments.",
+        "command": ["/lab/request-report", "json", "12"],
+        "expected": "format=json&limit=12"
+      }
+    ]
+  },
+  {
+    "id": "net-http-form-post",
+    "section": "networking",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore job callbacks rejected by the receiver",
+    "summary": "Send the method and content type required for the callback endpoint to accept a job ID.",
+    "scenario": "The callback receiver is reachable, but it answers with wrong request when the client sends the wrong method or content type. Health checks alone missed the broken delivery path. Write executable /lab/send-callback taking a job ID. POST job=ID to http://127.0.0.1:8168/cgi-bin/callback using application/x-www-form-urlencoded and print the service response. IDs contain letters, digits, and hyphens.",
+    "hints": [
+      "Putting the ID in the query string still sends a GET request.",
+      "BusyBox wget supports --post-data, and an explicit Content-Type header sets the encoding."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-form-post.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8168/health"],
+    "checks": [
+      {
+        "objective": "Send the first job ID in the POST body.",
+        "command": ["/lab/send-callback", "job-418"],
+        "expected": "accepted job=job-418"
+      },
+      {
+        "objective": "Use the job ID provided by the caller.",
+        "command": ["/lab/send-callback", "job-007"],
+        "expected": "accepted job=job-007"
+      }
+    ]
+  },
+  {
+    "id": "net-verified-download",
+    "section": "networking",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Verify a downloaded payload before publishing it",
+    "summary": "Protect the previous local file from HTTP failures and corrupt downloads.",
+    "scenario": "Write executable /lab/fetch-verified taking a URL, a SHA-256 digest, and a destination. Fetch to a temporary file, verify the digest, and replace the destination only on success. On a 404 or digest mismatch, return nonzero and preserve the destination.",
+    "hints": [
+      "wget should write to a temporary file beside the destination.",
+      "Check the digest before calling mv, and clean up the temporary file on failure."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-verified-download.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8169/snapshot"],
+    "checks": [
+      {
+        "objective": "Install the verified response body.",
+        "command": ["sh", "-ec", "dir=$(mktemp -d); trap 'rm -rf \"$dir\"' EXIT; sum=$(sha256sum /lab/www/snapshot); /lab/fetch-verified http://127.0.0.1:8169/snapshot \"${sum%% *}\" \"$dir/payload\"; cat \"$dir/payload\""],
+        "expected": "current snapshot"
+      },
+      {
+        "objective": "Preserve the previous bytes and leave no temp files on either error.",
+        "command": ["sh", "-ec", "test -x /lab/fetch-verified; dir=$(mktemp -d); trap 'rm -rf \"$dir\"' EXIT; echo previous > \"$dir/payload\"; sum=$(sha256sum /lab/www/snapshot); for route in missing stale; do if /lab/fetch-verified \"http://127.0.0.1:8169/$route\" \"${sum%% *}\" \"$dir/payload\"; then exit 1; fi; done; test \"$(find \"$dir\" -type f | wc -l)\" -eq 1; cat \"$dir/payload\""],
+        "expected": "previous"
+      }
+    ]
+  },
+  {
+    "id": "net-http-retry-after",
+    "section": "networking",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Recover from temporary service unavailability",
+    "summary": "Retry bounded 503 responses while surfacing permanent failures.",
+    "scenario": "A dependency briefly returns 503 during recovery. Failing immediately interrupts callers, while retrying a missing route delays a real error. The local phases endpoint reproduces both cases. Write executable /lab/fetch-retrying taking a URL and a maximum attempt count. Print the body of the first successful response and return 0. Retry only HTTP 503, stopping at the limit. Return nonzero on other errors, with no response body on stdout.",
+    "hints": [
+      "Use wget -S on failures to determine the HTTP status.",
+      "Keep headers and the staged body separate so failed attempts do not leak partial output."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-http-retry-after.sh",
+    "ready": ["wget", "-qO-", "-T", "2", "http://127.0.0.1:8170/health"],
+    "checks": [
+      {
+        "objective": "Retry the temporary failures and print only the successful response.",
+        "command": ["sh", "-ec", "rm -f /tmp/flaky-count; /lab/fetch-retrying \"http://127.0.0.1:8170/cgi-bin/phases?flaky\" 4; cat /tmp/flaky-count"],
+        "expected": "ready\n3"
+      },
+      {
+        "objective": "Respect the attempt limit for 503 and do not retry a 404.",
+        "command": ["sh", "-ec", "test -x /lab/fetch-retrying; rm -f /tmp/busy-count /tmp/absent-count; for mode in busy absent; do if output=$(/lab/fetch-retrying \"http://127.0.0.1:8170/cgi-bin/phases?$mode\" 2); then exit 1; fi; test -z \"$output\"; done; cat /tmp/busy-count /tmp/absent-count"],
+        "expected": "2\n1"
+      }
+    ]
+  },
+  {
+    "id": "net-route-latency-percentile",
+    "section": "networking",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Compute tail latency per route",
+    "summary": "Use captured HTTP timing data to identify each route's 95th percentile.",
+    "scenario": "Write executable /lab/latency-report accepting a file of PATH MILLISECONDS rows. For each route, print PATH P95 using nearest rank ceil(0.95 × count). Sort routes alphabetically. Handle duplicates and empty input.",
+    "hints": [
+      "Sort the observations by route and then numeric duration.",
+      "An integer implementation of ceil(95 × n / 100) is int((95 × n + 99) / 100)."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "net-route-latency-percentile.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Report sorted route percentiles from unordered observations.",
+        "command": ["/lab/latency-report", "/lab/timings.txt"],
+        "expected": "/api 1000\n/health 7"
+      },
+      {
+        "objective": "Use nearest rank rather than the maximum for a 20-row sample.",
+        "command": ["/lab/latency-report", "/lab/edge.txt"],
+        "expected": "/list 19"
+      },
+      {
+        "objective": "Print nothing for an empty fixture.",
+        "command": ["/lab/latency-report", "/lab/empty.txt"],
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "id": "k8s-orphaned-pod-labels",
+    "section": "kubernetes",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Repair mismatched workload labels",
+    "summary": "Diagnose a rejected Deployment whose Pod labels do not match its selector.",
+    "scenario": "Repair /lab/deployment.yaml so the Pod template matches the Deployment selector. Preserve the selector and the unrelated team label. See /lab/diagnostics.txt.",
+    "hints": [
+      "The validation error points to spec.template.metadata.labels.",
+      "Compare each template label with spec.selector.matchLabels. Keep team=analytics."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-orphaned-pod-labels.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Match the original selector and preserve the team label.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/deployment.yaml", "-p", "{}", "-o", "jsonpath={.spec.selector.matchLabels.app}:{.spec.template.metadata.labels.app}:{.spec.template.metadata.labels.team}"],
+        "expected": "ingest:ingest:analytics"
+      }
+    ]
+  },
+  {
+    "id": "k8s-config-volume",
+    "section": "kubernetes",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover a collector that can't open its settings",
+    "summary": "Trace the startup error to the configuration mount in the Pod manifest.",
+    "scenario": "After redeployment, the collector fails at startup because it can't open its settings. Match the path in /lab/diagnostics.txt to the volume mount in the Pod manifest. Fix /lab/pod.yaml so the existing runtime-config volume is mounted read-only at /etc/collector in the collector container. The volume must use the collector-settings ConfigMap.",
+    "hints": [
+      "The application can only see files under a mounted volume's mountPath.",
+      "Use the same volume name in volumes and volumeMounts."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-config-volume.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Mount the existing ConfigMap read-only at the application path.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/pod.yaml", "-p", "{}", "-o", "jsonpath={.spec.volumes[0].name}:{.spec.volumes[0].configMap.name}:{.spec.containers[0].volumeMounts[0].name}:{.spec.containers[0].volumeMounts[0].mountPath}:{.spec.containers[0].volumeMounts[0].readOnly}"],
+        "expected": "runtime-config:collector-settings:runtime-config:/etc/collector:true"
+      }
+    ]
+  },
+  {
+    "id": "k8s-job-failure-budget",
+    "section": "kubernetes",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Stop runaway Job retries",
+    "summary": "Give a failing conversion Job a limited retry budget and deadline.",
+    "scenario": "Repair /lab/job.yaml so the conversion Job permits two retries and has a 180-second active deadline. Preserve restartPolicy Never so failed attempts remain separate Pods. See /lab/diagnostics.txt.",
+    "hints": [
+      "The Job owns the retry budget and active deadline.",
+      "The restart policy belongs to the Pod template."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-job-failure-budget.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Use the requested retry budget, deadline, and restart policy.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/job.yaml", "-p", "{}", "-o", "jsonpath={.spec.backoffLimit}:{.spec.activeDeadlineSeconds}:{.spec.template.spec.restartPolicy}"],
+        "expected": "2:180:Never"
+      }
+    ]
+  },
+  {
+    "id": "k8s-pod-identity",
+    "section": "kubernetes",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore a Pod's expected identity",
+    "summary": "Replace a default ServiceAccount reference while preserving token settings.",
+    "scenario": "The exporter was assigned the default ServiceAccount. Fix /lab/pod.yaml to use the existing telemetry-exporter ServiceAccount in operations. Keep automatic API token mounting disabled. See /lab/diagnostics.txt.",
+    "hints": [
+      "A Pod picks its ServiceAccount with spec.serviceAccountName.",
+      "Check automountServiceAccountToken independently of the account name."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-pod-identity.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Use the intended identity without changing token automount.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/pod.yaml", "-p", "{}", "-o", "jsonpath={.metadata.namespace}:{.spec.serviceAccountName}:{.spec.automountServiceAccountToken}"],
+        "expected": "operations:telemetry-exporter:false"
+      }
+    ]
+  },
+  {
+    "id": "k8s-overlapping-cron-jobs",
+    "section": "kubernetes",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Stop overlapping nightly jobs",
+    "summary": "Update a CronJob so a slow run cannot overlap the next scheduled start.",
+    "scenario": "The inventory CronJob in /lab/cronjob.yaml starts a second copy while an older run is active. Skip new runs when one is active, keep the schedule at 02:15 UTC, and retain one successful and two failed Jobs. See /lab/diagnostics.txt.",
+    "hints": [
+      "Concurrency policy controls whether a new run starts while an older one exists.",
+      "Inspect schedule, timeZone, and both history limits under spec."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-overlapping-cron-jobs.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Skip overlaps and preserve the UTC schedule.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/cronjob.yaml", "-p", "{}", "-o", "jsonpath={.spec.concurrencyPolicy}:{.spec.timeZone}:{.spec.schedule}"],
+        "expected": "Forbid:Etc/UTC:15 2 * * *"
+      },
+      {
+        "objective": "Set independent limits on retained successes and failures.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/cronjob.yaml", "-p", "{}", "-o", "jsonpath={.spec.successfulJobsHistoryLimit}:{.spec.failedJobsHistoryLimit}"],
+        "expected": "1:2"
+      }
+    ]
+  },
+  {
+    "id": "k8s-hpa-missing-requests",
+    "section": "kubernetes",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover CPU-based autoscaling",
+    "summary": "Use the HPA event to restore CPU-based scaling during a traffic surge.",
+    "scenario": "Gateway traffic surged, but the autoscaler couldn't calculate CPU utilization. Start with the warning in /lab/diagnostics.txt. Repair /lab/deployment.yaml and /lab/hpa.yaml. Give gateway a 250m CPU request and set its CPU HPA to target 65% utilization with 2 to 8 replicas. Keep the HPA pointing to the gateway Deployment.",
+    "hints": [
+      "CPU utilization is calculated relative to requests.",
+      "For an autoscaling/v2 resource metric, set target.type to Utilization and set averageUtilization."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-hpa-missing-requests.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Set the workload CPU request.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/deployment.yaml", "-p", "{}", "-o", "jsonpath={.spec.template.spec.containers[0].resources.requests.cpu}"],
+        "expected": "250m"
+      },
+      {
+        "objective": "Apply the target and bounds to the gateway CPU HPA.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/hpa.yaml", "-p", "{}", "-o", "jsonpath={.spec.scaleTargetRef.kind}:{.spec.scaleTargetRef.name}:{.spec.minReplicas}:{.spec.maxReplicas}:{.spec.metrics[0].resource.name}:{.spec.metrics[0].resource.target.type}:{.spec.metrics[0].resource.target.averageUtilization}"],
+        "expected": "Deployment:gateway:2:8:cpu:Utilization:65"
+      }
+    ]
+  },
+  {
+    "id": "k8s-drain-blocked-by-pdb",
+    "section": "kubernetes",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Unblock a node drain without losing quorum",
+    "summary": "Keep two healthy replicas while allowing one voluntary eviction.",
+    "scenario": "The three-replica ledger group is healthy, but drain is blocked by /lab/pdb.yaml. Use minAvailable 2 and keep the policy limited to pods labeled app=ledger. See /lab/diagnostics.txt.",
+    "hints": [
+      "Inspect the allowed disruptions in the supplied snapshot.",
+      "Change the budget threshold while preserving its selector."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-drain-blocked-by-pdb.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Set the two-member floor and retain the ledger selector.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/pdb.yaml", "-p", "{}", "-o", "jsonpath={.spec.minAvailable}:{.spec.maxUnavailable}:{.spec.selector.matchLabels}"],
+        "expected": "2::{\"app\":\"ledger\"}"
+      }
+    ]
+  },
+  {
+    "id": "k8s-daemonset-platform-filter",
+    "section": "kubernetes",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Bring a node agent back to Linux workers",
+    "summary": "Repair a DaemonSet's platform selector using node inventory.",
+    "scenario": "The node agent in /lab/daemonset.yaml runs on no nodes. Keep it limited to Linux worker nodes by fixing the OS selector while preserving pool=workers. See /lab/diagnostics.txt.",
+    "hints": [
+      "Compare DaemonSet desired count with the available node labels.",
+      "Both nodeSelector labels must match the same node."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-daemonset-platform-filter.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Match Linux workers without expanding placement to other pools.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/daemonset.yaml", "-p", "{}", "-o", "jsonpath={.spec.template.spec.nodeSelector}"],
+        "expected": "{\"kubernetes.io/os\":\"linux\",\"pool\":\"workers\"}"
+      }
+    ]
+  },
+  {
+    "id": "k8s-wrong-claim-reference",
+    "section": "kubernetes",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Remount a Pod's persistent data",
+    "summary": "Trace a FailedMount event to the wrong PersistentVolumeClaim name.",
+    "scenario": "The writer Pod in /lab/pod.yaml is waiting for a claim that does not exist. Use the existing PVC shown in the diagnostics. Keep the data volume attached at /var/lib/writer with read-write access. See /lab/diagnostics.txt.",
+    "hints": [
+      "The claim name and the local Pod volume name serve different purposes.",
+      "Keep the mount name matched to the Pod's data volume."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-wrong-claim-reference.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Reference the bound claim and keep the data mount.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/pod.yaml", "-p", "{}", "-o", "jsonpath={.spec.volumes[0].name}:{.spec.volumes[0].persistentVolumeClaim.claimName}:{.spec.containers[0].volumeMounts[0].name}:{.spec.containers[0].volumeMounts[0].mountPath}"],
+        "expected": "data:writer-data:data:/var/lib/writer"
+      },
+      {
+        "objective": "Keep the claim and the container mount writable.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/pod.yaml", "-p", "{}", "-o", "jsonpath={.spec.volumes[0].persistentVolumeClaim.readOnly}:{.spec.containers[0].volumeMounts[0].readOnly}"],
+        "expected": ":"
+      }
+    ]
+  },
+  {
+    "id": "k8s-stateful-peer-discovery",
+    "section": "kubernetes",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore stable StatefulSet peer names",
+    "summary": "Connect a StatefulSet to its governing headless Service.",
+    "scenario": "Fix /lab/service.yaml and /lab/statefulset.yaml. Make ledger-peers a headless Service selecting app=ledger on port 7000, and set it as the ledger StatefulSet's governing service. Preserve three replicas. See /lab/diagnostics.txt.",
+    "hints": [
+      "The headless Service requests clusterIP: None.",
+      "The StatefulSet's serviceName must match the governing Service's name."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-stateful-peer-discovery.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Make the governing Service headless and preserve its selector and port.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/service.yaml", "-p", "{}", "-o", "jsonpath={.metadata.name}:{.spec.clusterIP}:{.spec.selector.app}:{.spec.ports[0].port}"],
+        "expected": "ledger-peers:None:ledger:7000"
+      },
+      {
+        "objective": "Link the StatefulSet to the governing Service and preserve replicas.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/statefulset.yaml", "-p", "{}", "-o", "jsonpath={.spec.serviceName}:{.spec.replicas}"],
+        "expected": "ledger-peers:3"
+      }
+    ]
+  },
+  {
+    "id": "k8s-scope-network-ingress",
+    "section": "kubernetes",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Narrow an overbroad NetworkPolicy",
+    "summary": "Diagnose why extra Pods in a permitted namespace can reach a private API.",
+    "scenario": "Update /lab/policy.yaml so app=invoice Pods accept ingress on TCP 8080 from app=router Pods in namespaces labeled tenant=edge. Use one ingress rule and one combined peer. Keep the policy ingress-only. See /lab/diagnostics.txt.",
+    "hints": [
+      "Within one peer, namespaceSelector and podSelector must both match.",
+      "A separate peer entry would allow traffic that matches either peer."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-scope-network-ingress.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Keep the destination selection and ingress-only policy type.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/policy.yaml", "-p", "{}", "-o", "jsonpath={.spec.podSelector.matchLabels}:{.spec.policyTypes}"],
+        "expected": "{\"app\":\"invoice\"}:[\"Ingress\"]"
+      },
+      {
+        "objective": "Allow only the combined peer and its single TCP port.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/policy.yaml", "-p", "{}", "-o", "jsonpath={.spec.ingress}"],
+        "expected": "[{\"from\":[{\"namespaceSelector\":{\"matchLabels\":{\"tenant\":\"edge\"}},\"podSelector\":{\"matchLabels\":{\"app\":\"router\"}}}],\"ports\":[{\"port\":8080,\"protocol\":\"TCP\"}]}]"
+      }
+    ]
+  },
+  {
+    "id": "k8s-zone-skew",
+    "section": "kubernetes",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Prevent another zone-wide loss of streaming replicas",
+    "summary": "Use the incident snapshot to prevent all replicas from landing in one zone again.",
+    "scenario": "A zone outage took every streaming replica offline. The incident snapshot in /lab/diagnostics.txt shows how the replicas were distributed before the outage. Repair /lab/deployment.yaml. Use one topology spread constraint across topology.kubernetes.io/zone, maxSkew 1, and DoNotSchedule. Count only app=stream Pods. Keep four replicas.",
+    "hints": [
+      "Pick the zone label as the topology key.",
+      "The count selector must match this workload's Pod labels."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-zone-skew.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Set one strict zone constraint for the stream replicas.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/deployment.yaml", "-p", "{}", "-o", "jsonpath={.spec.replicas}:{.spec.template.spec.topologySpreadConstraints}"],
+        "expected": "4:[{\"labelSelector\":{\"matchLabels\":{\"app\":\"stream\"}},\"maxSkew\":1,\"topologyKey\":\"topology.kubernetes.io/zone\",\"whenUnsatisfiable\":\"DoNotSchedule\"}]"
+      }
+    ]
+  },
+  {
+    "id": "k8s-indexed-job-isolate-failures",
+    "section": "kubernetes",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover a batch run stalled by one failing shard",
+    "summary": "Give each shard its own retry budget so healthy partitions can finish.",
+    "scenario": "One failing partition exhausted the reindex Job's global retry budget before healthy partitions ran. Review the incident note in /lab/diagnostics.txt. Repair /lab/job.yaml so it uses Indexed completion for six shards and runs at most two at once. Give each shard one retry and allow one failed index before stopping early. Keep restartPolicy Never and remove the explicit global backoffLimit.",
+    "hints": [
+      "Per-index failure behavior needs completionMode Indexed and restartPolicy Never.",
+      "backoffLimitPerIndex counts retries for each shard. maxFailedIndexes limits how many shards may fail before early termination."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-indexed-job-isolate-failures.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Keep six shards at concurrency two and use per-index retries.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/job.yaml", "-p", "{}", "-o", "jsonpath={.spec.completionMode}:{.spec.completions}:{.spec.parallelism}:{.spec.backoffLimitPerIndex}:{.spec.maxFailedIndexes}:{.spec.backoffLimit}:{.spec.template.spec.restartPolicy}"],
+        "expected": "Indexed:6:2:1:1::Never"
+      }
+    ]
+  },
+  {
+    "id": "k8s-readonly-root-scratch",
+    "section": "kubernetes",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Keep a hardened worker writable only where needed",
+    "summary": "Diagnose a read-only filesystem error without relaxing the container's protections.",
+    "scenario": "The worker must write temporary files under /tmp. Fix /lab/pod.yaml by mounting a writable emptyDir called scratch there. Preserve non-root execution as UID 10001, RuntimeDefault seccomp, dropped capabilities, and the read-only root filesystem. See /lab/diagnostics.txt.",
+    "hints": [
+      "Use an emptyDir for writable scratch space and leave readOnlyRootFilesystem enabled.",
+      "The container mount and declared volume must use the same name."
+    ],
+    "image": "alpine/kubectl:1.35.2",
+    "setup": "k8s-readonly-root-scratch.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Add a writable scratch mount.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/pod.yaml", "-p", "{}", "-o", "jsonpath={.spec.volumes[0]}:{.spec.containers[0].volumeMounts[0].name}:{.spec.containers[0].volumeMounts[0].mountPath}"],
+        "expected": "{\"emptyDir\":{},\"name\":\"scratch\"}:scratch:/tmp"
+      },
+      {
+        "objective": "Preserve the Pod and container security settings.",
+        "command": ["kubectl", "patch", "--local", "-f", "/lab/pod.yaml", "-p", "{}", "-o", "jsonpath={.spec.securityContext.runAsNonRoot}:{.spec.securityContext.runAsUser}:{.spec.securityContext.seccompProfile.type}:{.spec.containers[0].securityContext}"],
+        "expected": "true:10001:RuntimeDefault:{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true}"
+      }
+    ]
+  },
+  {
+    "id": "sec-private-config-mode",
+    "section": "security",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Close a diagnostic file exposure",
+    "summary": "Restrict a local manifest found readable by unrelated users.",
+    "scenario": "A file audit flagged /lab/collector.env. Restrict it to owner read and write, and keep the sample configuration intact.",
+    "hints": [
+      "Use stat to inspect octal permissions.",
+      "Mode 600 gives the owner read and write access."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-private-config-mode.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Restrict the manifest to its owner.",
+        "command": ["stat", "-c", "%a", "/lab/collector.env"],
+        "expected": "600"
+      },
+      {
+        "objective": "Write the expected contents to /lab/collector.env.",
+        "command": ["cat", "/lab/collector.env"],
+        "expected": "MODE=diagnostic\nSAMPLE_TOKEN=example-only"
+      }
+    ]
+  },
+  {
+    "id": "sec-remove-stale-trust",
+    "section": "security",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Remove a retired machine from a trust list",
+    "summary": "Reconcile a known-host inventory with a decommissioning notice.",
+    "scenario": "The machine west-builder has been retired. Remove every west-builder entry from /lab/trusted-hosts. Preserve the other host entries and their order.",
+    "hints": [
+      "The first field is the hostname.",
+      "Match the exact name so west-builder-2 remains trusted."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-remove-stale-trust.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/trusted-hosts.",
+        "command": ["cat", "/lab/trusted-hosts"],
+        "expected": "west-builder-2 h92\nops-console h44"
+      }
+    ]
+  },
+  {
+    "id": "sec-identify-shared-listener",
+    "section": "security",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find a worker listening on all addresses",
+    "summary": "Inspect captured socket output to identify unintended exposure.",
+    "scenario": "An access review flagged a metrics listener. Read /lab/sockets.txt and record the process name and port for the listener bound to every IPv4 address in /lab/exposed.txt as NAME PORT.",
+    "hints": [
+      "0.0.0.0 is a wildcard bind. 127.0.0.1 is local loopback.",
+      "Look at the address and process columns together."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-identify-shared-listener.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/exposed.txt.",
+        "command": ["cat", "/lab/exposed.txt"],
+        "expected": "metrics-worker 9014"
+      }
+    ]
+  },
+  {
+    "id": "sec-certificate-expiry-order",
+    "section": "security",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Triage a certificate expiry alert",
+    "summary": "Identify which certificate needs attention first from the captured inventory.",
+    "scenario": "An expiry alert reached on-call without naming the affected endpoint. Use the captured certificate inventory to prioritize renewal before clients start rejecting connections. Read /lab/certificate-inventory.txt. Rows contain END-DATE NAME. Write the name with the earliest end date to /lab/renew-first.txt.",
+    "hints": [
+      "The dates use year-month-day format.",
+      "Sort by the date column and inspect the first row."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-certificate-expiry-order.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/renew-first.txt.",
+        "command": ["cat", "/lab/renew-first.txt"],
+        "expected": "telemetry"
+      }
+    ]
+  },
+  {
+    "id": "sec-check-integrity-inventory",
+    "section": "security",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Identify a changed policy document",
+    "summary": "Compare an audited directory against a recorded SHA-256 manifest.",
+    "scenario": "One file under /lab/baseline changed after review. Use /lab/manifest.sha256 to identify it. Record its bare filename in /lab/changed.txt and preserve the evidence.",
+    "hints": [
+      "The checksum paths are relative to /lab/baseline.",
+      "Run sha256sum -c and look for the failed comparison."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-check-integrity-inventory.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/changed.txt.",
+        "command": ["cat", "/lab/changed.txt"],
+        "expected": "network.conf"
+      },
+      {
+        "objective": "Preserve the flagged file for investigation.",
+        "command": ["cat", "/lab/baseline/network.conf"],
+        "expected": "listen=all"
+      }
+    ]
+  },
+  {
+    "id": "sec-redact-request-transcript",
+    "section": "security",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Contain credential exposure in a support handoff",
+    "summary": "Produce a shareable request transcript while preserving request IDs and the original evidence.",
+    "scenario": "During an incident handoff, a captured request was found to contain authentication values. Support needs the request ID and headers to trace the request without seeing the credentials. Create /lab/share.txt from /lab/request.txt. Replace only the Authorization and Cookie header values with [REDACTED]. Keep the original transcript.",
+    "hints": [
+      "Match header names at the start of a line.",
+      "Keep the method, URL, and request ID for the investigation."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-redact-request-transcript.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/share.txt.",
+        "command": ["cat", "/lab/share.txt"],
+        "expected": "GET /health HTTP/1.1\nAuthorization: [REDACTED]\nX-Request-ID: a13e\nCookie: [REDACTED]"
+      },
+      {
+        "objective": "Preserve the original transcript.",
+        "command": ["cat", "/lab/request.txt"],
+        "expected": "GET /health HTTP/1.1\nAuthorization: Bearer training-only\nX-Request-ID: a13e\nCookie: demo=training"
+      }
+    ]
+  },
+  {
+    "id": "sec-sample-token-revocation",
+    "section": "security",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Reconcile a test credential inventory",
+    "summary": "Revoke a flagged synthetic credential while keeping unrelated entries.",
+    "scenario": "A lab advisory names the synthetic credential agent-temp. Change its state from active to revoked in /lab/credentials.txt. These entries are labels only. Keep other credentials intact.",
+    "hints": [
+      "Each row has a name and a state.",
+      "Match agent-temp exactly, not every name that starts with agent."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-sample-token-revocation.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/credentials.txt.",
+        "command": ["cat", "/lab/credentials.txt"],
+        "expected": "agent-primary active\nagent-temp revoked\nagent-temp-backup active"
+      }
+    ]
+  },
+  {
+    "id": "sec-auth-denial-summary",
+    "section": "security",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Triage a burst of authentication denials",
+    "summary": "Use the captured authentication log to identify origins with repeated failures.",
+    "scenario": "A spike in login denials triggered an alert. Review the captured authentication log for origins with repeated denials before escalating any one origin. Each row of /lab/auth.log contains EPOCH RESULT ORIGIN. Write origins with at least two DENIED events to /lab/triage.txt as COUNT ORIGIN, sorted highest count first and then by origin.",
+    "hints": [
+      "Count DENIED rows only. An ALLOWED row does not add to the total.",
+      "Use a secondary sort key for origins that tie."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-auth-denial-summary.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/triage.txt.",
+        "command": ["cat", "/lab/triage.txt"],
+        "expected": "3 192.0.2.4\n2 192.0.2.6"
+      }
+    ]
+  },
+  {
+    "id": "sec-quarantine-changed-hook",
+    "section": "security",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Quarantine an unexpected hook",
+    "summary": "Isolate a changed fixture while keeping exact bytes for analysis.",
+    "scenario": "Compare /lab/hooks with /lab/trusted.sha256 and move the changed file to /lab/quarantine. Remove its executable permissions and restrict its mode to 600. Keep the approved hook in place. Treat both hooks as evidence.",
+    "hints": [
+      "Verify the manifest from the hooks directory.",
+      "Move the changed file without running it."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-quarantine-changed-hook.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Remove the flagged hook from its live path.",
+        "command": ["sh", "-ec", "test ! -e /lab/hooks/publish"]
+      },
+      {
+        "objective": "Write the expected contents to /lab/quarantine/publish.",
+        "command": ["cat", "/lab/quarantine/publish"],
+        "expected": "unapproved fixture"
+      },
+      {
+        "objective": "Remove execute permissions and preserve the approved hook.",
+        "command": ["sh", "-ec", "stat -c %a /lab/quarantine/publish; cat /lab/hooks/collect"],
+        "expected": "600\napproved collector"
+      }
+    ]
+  },
+  {
+    "id": "sec-namespace-access-review",
+    "section": "security",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Remove write access from the audit viewer",
+    "summary": "Contain an unexpected settings grant while keeping legitimate audit and operator access.",
+    "scenario": "An access review found that the audit-view role can change settings. Contain the unexpected write access in the captured role inventory without disrupting the operator. Edit /lab/roles.txt so audit-view has only logs:read and metrics:read. Preserve the operator's entries. Use one ROLE PERMISSION per line.",
+    "hints": [
+      "Permissions are the second column.",
+      "Inspect each audit-view entry instead of removing the whole role."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-namespace-access-review.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Keep only the permitted viewer permissions and preserve the operator.",
+        "command": ["sort", "/lab/roles.txt"],
+        "expected": "audit-view logs:read\naudit-view metrics:read\noperator logs:read\noperator settings:write"
+      }
+    ]
+  },
+  {
+    "id": "sec-advisory-impact-audit",
+    "section": "security",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find workloads affected by a dependency advisory",
+    "summary": "Join a synthetic advisory with a deployed dependency inventory.",
+    "scenario": "The lab advisory flags telemetry-parser versions 2.4.0 and 2.4.1. /lab/inventory.txt contains WORKLOAD PACKAGE VERSION. Write unique affected workload names in alphabetical order to /lab/affected.txt.",
+    "hints": [
+      "Use an exact package comparison before comparing the versions.",
+      "A workload can appear multiple times in the inventory."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-advisory-impact-audit.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/affected.txt.",
+        "command": ["cat", "/lab/affected.txt"],
+        "expected": "queue\nreports"
+      }
+    ]
+  },
+  {
+    "id": "sec-audit-log-mode",
+    "section": "security",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Stop new audit records from being exposed",
+    "summary": "Repair the recorder after a permissive shell umask allowed broad access to new logs.",
+    "scenario": "An access review found that new audit files can be created with broad permissions when the recorder inherits a permissive shell umask. Fix the recorder so new files are private at creation. Repair executable /lab/record-event. It takes a path and an event description and should create a new audit file with mode 600 regardless of the parent shell's umask. Preserve the event text, including spaces.",
+    "hints": [
+      "Set umask before creating the file.",
+      "Scope the permission change to the script."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-audit-log-mode.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Create a private record under a permissive caller umask.",
+        "command": ["sh", "-ec", "umask 000; file=$(mktemp); rm \"$file\"; /lab/record-event \"$file\" \"clock sync completed\"; stat -c %a \"$file\"; cat \"$file\""],
+        "expected": "600\nclock sync completed"
+      }
+    ]
+  },
+  {
+    "id": "sec-retire-privileged-fixture",
+    "section": "security",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Remove an unexpected setuid bit",
+    "summary": "Review local permissions without executing the flagged file.",
+    "scenario": "An audit found that /lab/bin/helper has the setuid bit. Remove that bit while retaining mode 755 and preserving its contents.",
+    "hints": [
+      "Inspect its mode with stat -c %a.",
+      "Use chmod u-s to remove only the special bit."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-retire-privileged-fixture.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Return the helper to mode 755.",
+        "command": ["stat", "-c", "%a", "/lab/bin/helper"],
+        "expected": "755"
+      },
+      {
+        "objective": "Write the expected contents to /lab/bin/helper.",
+        "command": ["cat", "/lab/bin/helper"],
+        "expected": "synthetic helper fixture"
+      }
+    ]
+  },
+  {
+    "id": "sec-check-tls-policy",
+    "section": "security",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Reconcile captured TLS scanner findings",
+    "summary": "Find endpoints advertising protocols disallowed by local policy.",
+    "scenario": "The policy allows TLSv1.2 and TLSv1.3. Read /lab/scan.txt with HOST PROTOCOL rows and produce /lab/review.txt listing unique hosts with any disallowed protocol, sorted alphabetically.",
+    "hints": [
+      "An endpoint may advertise more than one protocol.",
+      "A modern protocol on a later row does not clear an earlier legacy finding."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-check-tls-policy.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/review.txt.",
+        "command": ["cat", "/lab/review.txt"],
+        "expected": "edge\nrelay"
+      }
+    ]
+  },
+  {
+    "id": "sec-audit-window-correlator",
+    "section": "security",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Detect a burst of repeated denials",
+    "summary": "Correlate per-origin events within a sliding time window.",
+    "scenario": "Write executable /lab/denial-window taking an EPOCH RESULT ORIGIN file in time order. Print sorted unique origins that have at least three DENIED rows in any inclusive 60-second window. Ignore ALLOWED rows.",
+    "hints": [
+      "Track the last three denial times per origin.",
+      "Compare the newest denial to the third-newest time for that origin."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-audit-window-correlator.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Include the exact boundary and isolate unrelated origins.",
+        "command": ["/lab/denial-window", "/lab/events"],
+        "expected": "test-a"
+      },
+      {
+        "objective": "Ignore allowed events and denials outside the window.",
+        "command": ["/lab/denial-window", "/lab/none"],
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "id": "sec-redactor-strict-fields",
+    "section": "security",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Redact structured log fields without destroying context",
+    "summary": "Remove exact sensitive keys from a stream of key-value events.",
+    "scenario": "Write executable /lab/scrub taking a log file. Each row has space-separated KEY=VALUE fields. Replace the value of token or session with [REDACTED] wherever found. Preserve other keys, order, and equals signs inside values.",
+    "hints": [
+      "Extract the key using the first equals sign.",
+      "Do not accidentally redact fields such as token_age or auth_session."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-redactor-strict-fields.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Remove sensitive values while preserving exact neighboring keys.",
+        "command": ["/lab/scrub", "/lab/events"],
+        "expected": "user=demo token=[REDACTED] route=/ready token_age=3\nsession=[REDACTED] request=abc auth_session=present"
+      },
+      {
+        "objective": "Preserve already safe lines.",
+        "command": ["/lab/scrub", "/lab/plain"],
+        "expected": "event=ready port=8080"
+      }
+    ]
+  },
+  {
+    "id": "sec-protect-approved-bundle",
+    "section": "security",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Verify a policy bundle before accepting it",
+    "summary": "Reject damaged updates and preserve the previously accepted file.",
+    "scenario": "Write executable /lab/accept-policy taking candidate, expected SHA-256, and destination paths in that order, with the checksum as the second argument. Replace the destination only if the candidate matches the expected digest. Return failure and leave the destination untouched for a mismatched or missing candidate.",
+    "hints": [
+      "Verify the exact bytes that will become the destination.",
+      "Stage in the destination directory before the final rename."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-protect-approved-bundle.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Accept an intact candidate.",
+        "command": ["sh", "-ec", "dest=$(mktemp); sum=$(sha256sum /lab/good.policy); /lab/accept-policy /lab/good.policy \"${sum%% *}\" \"$dest\"; cat \"$dest\""],
+        "expected": "allowed=loopback"
+      },
+      {
+        "objective": "Reject changes and missing input while preserving old bytes.",
+        "command": ["sh", "-ec", "test -x /lab/accept-policy; dest=$(mktemp); echo prior > \"$dest\"; sum=$(sha256sum /lab/good.policy); for name in altered missing; do if /lab/accept-policy \"/lab/$name.policy\" \"${sum%% *}\" \"$dest\"; then exit 1; fi; done; cat \"$dest\""],
+        "expected": "prior"
+      }
+    ]
+  },
+  {
+    "id": "sec-service-access-reconcile",
+    "section": "security",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Audit permissions missing from and exceeding policy",
+    "summary": "Reconcile intended account permissions with a captured grants snapshot.",
+    "scenario": "Write executable /lab/audit-grants taking policy then observed grants. Each line is ACCOUNT ACTION. Output EXTRA ACCOUNT ACTION for unexpected grants and MISSING ACCOUNT ACTION for intended grants that are absent. Treat inputs as sets and sort by account then action.",
+    "hints": [
+      "Key entries by the account and action pair.",
+      "Sort by both fields before adding the status prefix."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-service-access-reconcile.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Report missing and extra access without duplicate findings.",
+        "command": ["/lab/audit-grants", "/lab/policy", "/lab/observed"],
+        "expected": "EXTRA audit write-settings\nMISSING operator read-logs"
+      },
+      {
+        "objective": "Handle an empty allowed policy.",
+        "command": ["/lab/audit-grants", "/lab/empty", "/lab/observed"],
+        "expected": "EXTRA audit read-logs\nEXTRA audit write-settings\nEXTRA collector read-metrics"
+      }
+    ]
+  },
+  {
+    "id": "sec-audit-health-coverage",
+    "section": "security",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Identify endpoints that stopped reporting audit events",
+    "summary": "Compare expected endpoints with valid heartbeat timestamps to scope a telemetry gap.",
+    "scenario": "Audit telemetry has gaps, and the captured heartbeat feed includes an unknown endpoint and a timestamp in the future. Use the expected inventory to identify which endpoints actually lack a recent valid heartbeat. Write executable /lab/missing-audit accepting expected endpoint names, heartbeat rows HOST EPOCH, and the current epoch. An endpoint is stale if it has no valid heartbeat at or before the current time within the past 60 seconds. Print sorted stale names.",
+    "hints": [
+      "Ignore timestamps after the current time.",
+      "Use the most recent eligible heartbeat for each expected endpoint."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-audit-health-coverage.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Include exact boundary heartbeats and flag missing or stale agents.",
+        "command": ["/lab/missing-audit", "/lab/expected", "/lab/heartbeats", "160"],
+        "expected": "proxy\nrelay"
+      },
+      {
+        "objective": "Ignore future samples and use the older valid sample instead.",
+        "command": ["/lab/missing-audit", "/lab/expected", "/lab/heartbeats", "149"],
+        "expected": "proxy\nrelay"
+      }
+    ]
+  },
+  {
+    "id": "sec-fail-closed-policy-loader",
+    "section": "security",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Fail closed when the policy is malformed",
+    "summary": "Harden a local authorization decision against invalid rule files.",
+    "scenario": "Write executable /lab/check-policy taking a rule file and a service name. Each nonblank row is SERVICE allow or SERVICE deny. Print allow and exit 0 only for an explicit allow in a valid file. Print deny and exit 1 for a missing file, an unknown service, an invalid row, or any duplicate service.",
+    "hints": [
+      "Parse every row before returning a decision.",
+      "A later malformed or duplicate rule invalidates the whole file."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "sec-fail-closed-policy-loader.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Permit the allowed service in a valid file.",
+        "command": ["/lab/check-policy", "/lab/valid", "collector"],
+        "expected": "allow"
+      },
+      {
+        "objective": "Deny explicit denial, unknown callers, duplicate rules, invalid rows, and missing policy.",
+        "command": ["sh", "-ec", "test -x /lab/check-policy; for pair in valid:index valid:unknown duplicate:collector invalid:collector missing:collector; do code=0; result=$(/lab/check-policy \"/lab/${pair%%:*}\" \"${pair#*:}\") || code=$?; test \"$code:$result\" = 1:deny; done"]
+      }
+    ]
+  },
+  {
+    "id": "ci-first-failing-job",
+    "section": "ci-cd",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find the first failure in a pipeline run",
+    "summary": "Separate the failing job from jobs skipped as a consequence.",
+    "scenario": "Read /lab/run.log. Write the name of the first job marked FAILED to /lab/failed-job.txt. Leave the captured log intact.",
+    "hints": [
+      "Rows are ordered by time.",
+      "A skipped job is not the cause of the pipeline failure."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-first-failing-job.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/failed-job.txt.",
+        "command": ["cat", "/lab/failed-job.txt"],
+        "expected": "integration"
+      }
+    ]
+  },
+  {
+    "id": "ci-propagate-test-failure",
+    "section": "ci-cd",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Stop a failing test suite from reporting success",
+    "summary": "Repair a CI wrapper that hides the test process's exit status.",
+    "scenario": "The runner treats every invocation of /lab/run-tests as successful. Repair the wrapper to preserve the exit code from /lab/suite and forward its argument.",
+    "hints": [
+      "echo can overwrite the status of the preceding command.",
+      "Using exec can preserve the status of the test process."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-propagate-test-failure.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Preserve successful output.",
+        "command": ["/lab/run-tests", "passing"],
+        "expected": "pass"
+      },
+      {
+        "objective": "Propagate the exact failure code.",
+        "command": ["sh", "-ec", "code=0; /lab/run-tests failing >/dev/null || code=$?; test \"$code\" -eq 7"]
+      }
+    ]
+  },
+  {
+    "id": "ci-test-working-directory",
+    "section": "ci-cd",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find a test fixture missing from the runner workspace",
+    "summary": "Make a test launcher run from the checkout's expected subdirectory.",
+    "scenario": "The pipeline calls /lab/test from /tmp and cannot read fixtures/settings. Start /lab/checkout/integration/verify from /lab/checkout/integration and preserve every argument.",
+    "hints": [
+      "Relative paths are resolved from the current directory.",
+      "Use an explicit cd before the integration command."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-test-working-directory.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Run from outside the checkout and preserve argument boundaries.",
+        "command": ["sh", "-ec", "cd /tmp; /lab/test --case \"small queue\""],
+        "expected": "fixture-ready\n2\n--case\nsmall queue"
+      }
+    ]
+  },
+  {
+    "id": "ci-pin-reproduction-seed",
+    "section": "ci-cd",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Reproduce a randomly failing test",
+    "summary": "Recover the failed integration run's seed from CI evidence so the same inputs can be replayed.",
+    "scenario": "An integration test failed once and passed on a rerun. The captured CI log includes seeds from both outcomes, and the on-call engineer needs the one that reproduces the failure. Read /lab/failure.log and create /lab/repro.env containing one line SEED=NUMBER for the failed shard's recorded seed.",
+    "hints": [
+      "The log contains seeds for two different runs.",
+      "Use the seed on the FAILED line."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-pin-reproduction-seed.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/repro.env.",
+        "command": ["cat", "/lab/repro.env"],
+        "expected": "SEED=38017"
+      }
+    ]
+  },
+  {
+    "id": "ci-normalize-runner-architecture",
+    "section": "ci-cd",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover matrix jobs missing their fixture bundles",
+    "summary": "Repair the architecture-name mismatch between CI runners and published packages.",
+    "scenario": "Matrix jobs started failing before tests ran because the bundle selector uses the runner's architecture label verbatim. Inspect the existing selector and map the supported labels to the published filenames. Fix executable /lab/choose-bundle. It receives X64 or ARM64. Print fixtures-x86_64.tar or fixtures-aarch64.tar respectively. Return failure for unsupported values.",
+    "hints": [
+      "The runner names and file suffixes are different.",
+      "Handle supported values explicitly and reject an unknown one."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-normalize-runner-architecture.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Map both advertised runner architectures.",
+        "command": ["sh", "-ec", "/lab/choose-bundle X64; /lab/choose-bundle ARM64"],
+        "expected": "fixtures-x86_64.tar\nfixtures-aarch64.tar"
+      },
+      {
+        "objective": "Reject unsupported architectures.",
+        "command": ["sh", "-ec", "if /lab/choose-bundle unknown; then exit 1; fi"]
+      }
+    ]
+  },
+  {
+    "id": "ci-repair-junit-file",
+    "section": "ci-cd",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore the test report where CI expects it",
+    "summary": "Repair a reporter path while keeping the test report content intact.",
+    "scenario": "The job produced /lab/output/junit.xml, but /lab/publisher.env still points to the old path. Fix REPORT_PATH to use the existing XML file. Preserve the report.",
+    "hints": [
+      "Read the artifact upload error and match the variable to the file on disk.",
+      "Edit the publisher setting rather than changing the test runner."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-repair-junit-file.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Point to the generated JUnit XML at its original location.",
+        "command": ["sh", "-ec", ". /lab/publisher.env; test \"$REPORT_PATH\" = /lab/output/junit.xml; cat \"$REPORT_PATH\""],
+        "expected": "<testsuite name=\"smoke\" tests=\"1\" failures=\"0\"/>"
+      }
+    ]
+  },
+  {
+    "id": "dagger-find-local-module",
+    "section": "ci-cd",
+    "difficulty": "Beginner",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Find a Dagger workspace module that CI cannot load",
+    "summary": "Repair a local module source in the Dagger workspace configuration.",
+    "scenario": "The verify module was moved to ./ci/verify under /lab/project. Update its source in /lab/project/dagger.toml. Keep the module's registered name verify and leave the probe module intact. Use the supplied module config and runner trace.",
+    "hints": [
+      "A local module source is relative to the workspace configuration.",
+      "Change the source in the modules.verify table without renaming that table."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "dagger-find-local-module.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Register both module sources under their existing names.",
+        "command": ["sh", "-ec", "awk '/^\\[/ {section=$0} /^source[[:space:]]*=/ {sub(/^source[[:space:]]*=[[:space:]]*/, \"\"); print section \" \" $0}' /lab/project/dagger.toml | sort"],
+        "expected": "[modules.probe] \"./ci/probe\"\n[modules.verify] \"./ci/verify\""
+      }
+    ]
+  },
+  {
+    "id": "ci-cache-isolate-platform-and-lock",
+    "section": "ci-cd",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "title": "Contain a test cache collision across runners",
+    "summary": "Make stale or incompatible cache entries ineligible after a runner platform or dependency change.",
+    "scenario": "A matrix job restored incompatible test dependencies from a shared cache. The incident involved both platform differences and changes to the dependency lockfile, so separate cache entries on both. Write executable /lab/cache-key taking PLATFORM and LOCKFILE. Print test-PLATFORM-SHA256 with the digest of the file's contents. Missing lockfiles must cause failure.",
+    "hints": [
+      "Include both arguments in the result so platform and dependency changes invalidate the cache.",
+      "sha256sum prints a digest followed by the filename."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-cache-isolate-platform-and-lock.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Generate separate keys for two platforms and changed lockfile bytes.",
+        "command": ["sh", "-ec", "test -x /lab/cache-key; for pair in linux:deps-a darwin:deps-a linux:deps-b; do platform=${pair%%:*}; name=${pair#*:}; sum=$(sha256sum \"/lab/$name.lock\"); test \"$(/lab/cache-key \"$platform\" \"/lab/$name.lock\")\" = \"test-$platform-${sum%% *}\"; done"]
+      },
+      {
+        "objective": "Fail when the lockfile cannot be read.",
+        "command": ["sh", "-ec", "test -x /lab/cache-key; if /lab/cache-key linux /lab/absent.lock; then exit 1; fi"]
+      }
+    ]
+  },
+  {
+    "id": "ci-distribute-test-shards",
+    "section": "ci-cd",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Fix a shard selector that double-runs tests",
+    "summary": "Assign ordered test names to zero-based shards by position.",
+    "scenario": "Write executable /lab/shard taking a list of tests, total shard count, and zero-based shard index. Select rows where the zero-based row number modulo total matches the index. Skip blank lines before assigning positions. Print selected names in order.",
+    "hints": [
+      "Convert positions to zero-based indices before using modulo.",
+      "The shard position counts only nonblank rows."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-distribute-test-shards.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Distribute the first shard in original order.",
+        "command": ["/lab/shard", "/lab/tests", "3", "0"],
+        "expected": "alpha\ndelta"
+      },
+      {
+        "objective": "Distribute another shard without duplication.",
+        "command": ["/lab/shard", "/lab/tests", "3", "2"],
+        "expected": "gamma\nzeta"
+      }
+    ]
+  },
+  {
+    "id": "ci-retry-infrastructure-only",
+    "section": "ci-cd",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "title": "Retry infrastructure failures and surface test failures",
+    "summary": "Classify runner failures by exit code before retrying.",
+    "scenario": "Write executable /lab/infra-retry taking the maximum attempts, followed by a command and arguments. Retry only exit code 75. Stop on the first success or another exit code. If retries are exhausted, return 75.",
+    "hints": [
+      "Capture the command's status from the failure branch.",
+      "Count the first invocation in the attempt limit."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-retry-infrastructure-only.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Retry the transient runner error and stop at success.",
+        "command": ["sh", "-ec", "s=$(mktemp); echo 0 > \"$s\"; /lab/infra-retry 3 /lab/runner \"$s\" intermittent; cat \"$s\""],
+        "expected": "ready\n2"
+      },
+      {
+        "objective": "Keep failure status and enforce the attempt limit.",
+        "command": ["sh", "-ec", "test -x /lab/infra-retry; for pair in fail:9:1 outage:75:3; do mode=${pair%%:*}; counts=${pair#*:}; s=$(mktemp); echo 0 > \"$s\"; code=0; /lab/infra-retry 3 /lab/runner \"$s\" \"$mode\" || code=$?; test \"$code:$(cat \"$s\")\" = \"$counts\"; done"]
+      }
+    ]
+  },
+  {
+    "id": "ci-change-scope-lost-tests",
+    "section": "ci-cd",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore tests skipped by a path filter",
+    "summary": "Recognize exact directory prefixes in a captured changed-file list.",
+    "scenario": "Write executable /lab/should-test taking a changed-file list. Print run and exit 0 if any path is under src/ or tests/, or is exactly Cargo.lock. Otherwise print skip and exit 0.",
+    "hints": [
+      "Anchor the directory prefix at the beginning.",
+      "A file under docs/src/ is not under the top-level src/ directory."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-change-scope-lost-tests.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Run on source, test, and lockfile changes.",
+        "command": ["sh", "-ec", "for f in source lock-only tests-only; do /lab/should-test \"/lab/$f\"; done"],
+        "expected": "run\nrun\nrun"
+      },
+      {
+        "objective": "Ignore similarly named paths outside the relevant locations.",
+        "command": ["/lab/should-test", "/lab/docs-only"],
+        "expected": "skip"
+      }
+    ]
+  },
+  {
+    "id": "ci-collect-failure-artifacts",
+    "section": "ci-cd",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover missing test evidence after a pipeline failure",
+    "summary": "Build the upload manifest from the logs and reports still present in the runner output.",
+    "scenario": "The failing matrix run left its reports on the runner, but the artifact upload omitted them. Use the captured results tree to prepare the missing manifest without packaging local diagnostics or unrelated outputs. Create /lab/upload-list.txt listing matching files recursively under /lab/results. Include .xml and .log files only, one relative path per line, alphabetically sorted. Skip hidden files. Retain the test outputs on disk.",
+    "hints": [
+      "Use find with a quoted extension filter.",
+      "Run from the results directory so the list uses relative paths."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-collect-failure-artifacts.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Write the expected contents to /lab/upload-list.txt.",
+        "command": ["cat", "/lab/upload-list.txt"],
+        "expected": "linux/junit.xml\nlinux/test.log\nmac/junit.xml"
+      },
+      {
+        "objective": "Leave all five original files available.",
+        "command": ["sh", "-ec", "test \"$(find /lab/results -type f | wc -l)\" -eq 5"]
+      }
+    ]
+  },
+  {
+    "id": "dagger-generated-drift-check",
+    "section": "ci-cd",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Catch stale generated Dagger files in CI",
+    "summary": "Repair a check launcher whose green run missed generated SDK drift.",
+    "scenario": "The pipeline invokes /lab/check-generated. Change it to run the Dagger check mode that verifies generated files against the current source. The lab includes a local Dagger argument recorder.",
+    "hints": [
+      "A normal dagger check run verifies checks but does not select generated drift mode.",
+      "Use dagger check --generated=true."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "dagger-generated-drift-check.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Pass the expected argument list to the local Dagger command recorder.",
+        "command": ["sh", "-ec", "PATH=/lab/tools:$PATH /lab/check-generated"],
+        "expected": "/lab/tools/dagger\ncheck\n--generated=true"
+      }
+    ]
+  },
+  {
+    "id": "dagger-npm-cache-mount",
+    "section": "ci-cd",
+    "difficulty": "Intermediate",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Restore a cold Dagger dependency cache",
+    "summary": "Diagnose a persistent cache mounted outside npm's cache directory.",
+    "scenario": "The Dagger test container installs packages on every run. Fix /lab/verify.ts to mount its existing npm-cache volume at /root/.npm before npm ci. Keep the lockfile-based install and the test command. The lab checks the module source locally.",
+    "hints": [
+      "Dagger cacheVolume creates a named volume. withMountedCache sets where it appears in the container.",
+      "The runner uses npm's default cache directory for root, /root/.npm."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "dagger-npm-cache-mount.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Mount the existing cache before the deterministic install and test.",
+        "command": ["sh", "-ec", "tr -d '[:space:]' < /lab/verify.ts | grep -Fq -- '.withMountedCache(\"/root/.npm\",dag.cacheVolume(\"npm-cache\")).withExec([\"npm\",\"ci\"]).withExec([\"npm\",\"test\"])'"]
+      }
+    ]
+  },
+  {
+    "id": "ci-run-all-matrix-checks",
+    "section": "ci-cd",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Collect all matrix failures without hiding the result",
+    "summary": "Run independent checks after an early failure and propagate the overall status.",
+    "scenario": "Write executable /lab/run-matrix taking a file of command paths, one per line. Execute each nonblank path once and continue even after a failure. Print PASS or FAIL followed by the path for each command in input order. Exit 1 if any check failed, otherwise 0. Suppress individual command output.",
+    "hints": [
+      "Run each command inside an if so you can inspect failures without stopping the loop.",
+      "Remember an overall failure while still processing the remaining jobs."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-run-all-matrix-checks.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Continue after failure, report in order, and return failure.",
+        "command": ["sh", "-ec", "code=0; /lab/run-matrix /lab/matrix || code=$?; test \"$code\" -eq 1"],
+        "expected": "PASS /lab/jobs/pass\nFAIL /lab/jobs/fail\nPASS /lab/jobs/pass"
+      },
+      {
+        "objective": "Return success when every job passes.",
+        "command": ["/lab/run-matrix", "/lab/healthy"],
+        "expected": "PASS /lab/jobs/pass"
+      }
+    ]
+  },
+  {
+    "id": "ci-job-order-cycle",
+    "section": "ci-cd",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Diagnose a cycle in a CI check graph",
+    "summary": "Validate proposed job orders before a dependency error blocks another pipeline run.",
+    "scenario": "An integration job waited for fixtures, while the fixtures job was configured to wait for integration. The captured /lab/cycle graph reproduces the deadlock. The other fixture files show valid and invalid orderings. Write executable /lab/validate-order taking a graph file and an order file. Each graph line is JOB PREREQUISITE. All jobs in the graph must appear exactly once in the order, and every prerequisite must appear before its job. Reject extra names, duplicates, and impossible graphs. Print ready only for a valid order.",
+    "hints": [
+      "A position map lets you compare each dependency pair after reading the proposed order.",
+      "Track every graph endpoint when checking that the order is complete."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-job-order-cycle.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Accept a complete dependency-respecting order.",
+        "command": ["/lab/validate-order", "/lab/graph", "/lab/order"],
+        "expected": "ready"
+      },
+      {
+        "objective": "Reject reversed prerequisites, duplicate jobs, extras, and a cycle.",
+        "command": ["sh", "-ec", "test -x /lab/validate-order; for f in bad duplicate extra; do if /lab/validate-order /lab/graph \"/lab/$f\"; then exit 1; fi; done; if /lab/validate-order /lab/cycle /lab/cycle-order; then exit 1; fi"]
+      }
+    ]
+  },
+  {
+    "id": "ci-flake-attempt-classifier",
+    "section": "ci-cd",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "title": "Identify failures that persisted through CI retries",
+    "summary": "Use the complete retry trace to distinguish recovered flakes from tests still failing.",
+    "scenario": "A pipeline rerun mixed recoveries with tests that failed again after passing. On-call needs the final status per test to avoid writing off a persistent failure as a flake. Write executable /lab/classify-tests accepting TEST RESULT rows in attempt order. Print TEST FAIL when its latest attempt failed, TEST FLAKY when its latest passed after any failure, and TEST PASS otherwise. Sort by test name. An empty log produces no output.",
+    "hints": [
+      "Keep the most recent result and a separate ever-failed flag.",
+      "Check the latest result before inspecting the historical flag."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "ci-flake-attempt-classifier.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Classify a pass, a recovered test, and a final regression.",
+        "command": ["/lab/classify-tests", "/lab/run.log"],
+        "expected": "parser FAIL\nquery FLAKY\nsmoke PASS"
+      },
+      {
+        "objective": "Handle empty input.",
+        "command": ["/lab/classify-tests", "/lab/empty"],
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "id": "dagger-secret-input",
+    "section": "ci-cd",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Stop a Dagger test credential from being passed as plain text",
+    "summary": "Repair both the CLI provider reference and the Dagger SDK input type.",
+    "scenario": "A synthetic audit token is supplied by the CI environment as TEST_TOKEN. Update /lab/run-audit to pass it to the checks audit function as an env:// provider URI. Update /lab/audit.ts to accept a Dagger Secret and set TEST_TOKEN with withSecretVariable. Use the recorder for the CLI and inspect the local module source.",
+    "hints": [
+      "A provider URI is a reference to a secret, so do not expand the value in the shell argument.",
+      "Import Secret and pass it unchanged to withSecretVariable."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "dagger-secret-input.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Pass the expected argument list to the local Dagger command recorder.",
+        "command": ["sh", "-ec", "PATH=/lab/tools:$PATH /lab/run-audit"],
+        "expected": "/lab/tools/dagger\napi\ncall\nchecks\naudit\n--token=env://TEST_TOKEN"
+      },
+      {
+        "objective": "Accept the token as a Dagger Secret.",
+        "command": ["sh", "-ec", "tr -d '[:space:]' < /lab/audit.ts | grep -Fq -- 'audit(token:Secret)'"]
+      },
+      {
+        "objective": "Pass the Secret to the container without string conversion.",
+        "command": ["sh", "-ec", "tr -d '[:space:]' < /lab/audit.ts | grep -Fq -- '.withSecretVariable(\"TEST_TOKEN\",token)'"]
+      }
+    ]
+  },
+  {
+    "id": "dagger-bind-integration-service",
+    "section": "ci-cd",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Reconnect integration tests to a Dagger service",
+    "summary": "Repair a service binding after tests tried connecting to their own loopback.",
+    "scenario": "The test container gets a Dagger Service named store. Repair /lab/integration.ts so the test container binds it as datastore, then connects to datastore:6380 using STORE_ADDR. Keep the existing test invocation. The lab checks module source locally.",
+    "hints": [
+      "A service binding makes the dependency reachable inside the client container under its alias.",
+      "Use the bound alias in the endpoint configuration instead of localhost."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "dagger-bind-integration-service.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Bind the supplied store as datastore.",
+        "command": ["sh", "-ec", "tr -d '[:space:]' < /lab/integration.ts | grep -Fq -- '.withServiceBinding(\"datastore\",store)'"]
+      },
+      {
+        "objective": "Point the same integration command at the bound endpoint.",
+        "command": ["sh", "-ec", "tr -d '[:space:]' < /lab/integration.ts | grep -Fq -- '.withEnvVariable(\"STORE_ADDR\",\"datastore:6380\").withExec([\"./test-integration\"])'"]
+      }
+    ]
+  },
+  {
+    "id": "dagger-test-report-export",
+    "section": "ci-cd",
+    "difficulty": "Advanced",
+    "learning_value": 5,
+    "recovery_drill": true,
+    "title": "Recover a test report trapped inside Dagger",
+    "summary": "Export a File result to the path sampled by the CI artifact step.",
+    "scenario": "The checks module's junit function returns a Dagger File. Fix executable /lab/export-junit to export it to artifacts/junit.xml in the working directory. The lab checks the command against a local argument recorder.",
+    "hints": [
+      "Printing a file or its contents alone does not write it to the CI workspace.",
+      "Chain the File export operation with an explicit destination path."
+    ],
+    "image": "busybox:1.37.0",
+    "setup": "dagger-test-report-export.sh",
+    "ready": ["test", "-f", "/lab/.ready"],
+    "checks": [
+      {
+        "objective": "Pass the expected argument list to the local Dagger command recorder.",
+        "command": ["sh", "-ec", "PATH=/lab/tools:$PATH /lab/export-junit"],
+        "expected": "/lab/tools/dagger\napi\ncall\nchecks\njunit\nexport\n--path=artifacts/junit.xml"
+      }
+    ]
+  }
+]

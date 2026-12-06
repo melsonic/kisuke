@@ -1,0 +1,26 @@
+[package]
+name = "devlab"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+
+[dependencies]
+alacritty_terminal = "0.26.0"
+anyhow = "1"
+bollard = "0.22.0"
+futures-util = "0.3"
+gpui = "0.2.2"
+hex = "0.4"
+reqwest = { package = "zed-reqwest", version = "0.12.15-zed", default-features = false, features = ["json", "rustls-tls-native-roots"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+rust-embed = { version = "8", features = ["debug-embed"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "io-util", "macros", "sync", "time"] }
+
+[patch.crates-io]
+# GPUI's zed-async-tar requires xattr 0.2, which used the removed Linux ENOATTR alias.
+xattr = { path = "vendor/xattr" }

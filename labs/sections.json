@@ -1,0 +1,32 @@
+[
+  {
+    "id": "linux",
+    "title": "Linux",
+    "description": "Work with files, permissions, processes, and shell pipelines. Estimated independence 4/5 for routine shell, file, and process repairs."
+  },
+  {
+    "id": "devops",
+    "title": "DevOps",
+    "description": "Practice release validation, deployment, rollback, and recovery. Estimated independence 4/5 for scripted releases, rollback, and restore checks."
+  },
+  {
+    "id": "networking",
+    "title": "Networking",
+    "description": "Trace local traffic, configure listeners, and verify service availability. Estimated independence 3/5 for diagnosing local listeners and HTTP failures."
+  },
+  {
+    "id": "kubernetes",
+    "title": "Kubernetes",
+    "description": "Repair and render Kubernetes manifests with kubectl in an isolated lab. Estimated independence 3/5 for manifest repairs and rollout configuration."
+  },
+  {
+    "id": "security",
+    "title": "Security",
+    "description": "Investigate access, integrity, and audit findings and harden local systems. Estimated independence 3/5 for local access reviews, integrity checks, and audit triage."
+  },
+  {
+    "id": "ci-cd",
+    "title": "CI/CD",
+    "description": "Diagnose pipeline failures, test jobs, and Dagger workflow configuration. Estimated independence 3/5 for pipeline failure diagnosis and test automation."
+  }
+]
