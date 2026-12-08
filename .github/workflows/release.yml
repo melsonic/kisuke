@@ -95,6 +95,30 @@ jobs:
           test -s "dist/$ASSET_NAME"
           test "$(wc -c < "dist/$ASSET_NAME")" -le 104857600
 
+      - name: Package and test Linux software rendering
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y mesa-vulkan-drivers patchelf xvfb xauth xdotool
+          archive=dist/devlab-linux-x86_64-software-rendering.tar.xz
+          bash scripts/package-linux-software-rendering.sh "dist/$ASSET_NAME" "$archive"
+
+          unpacked=$(mktemp -d)
+          tar -xJf "$archive" -C "$unpacked"
+          env -u WAYLAND_DISPLAY xvfb-run -a -s '-screen 0 1280x800x24' bash -e -c '
+            "$1" &
+            app=$!
+            trap "kill $app 2>/dev/null || true; wait $app 2>/dev/null || true" EXIT
+            for attempt in {1..30}; do
+              kill -0 "$app" || exit 1
+              if xdotool search --onlyvisible --name "^Kisuke$" >/dev/null; then
+                exit 0
+              fi
+              sleep 1
+            done
+            echo "Kisuke did not open a window with the bundled software renderer" >&2
+            exit 1
+          ' bash "$unpacked/$(basename "$archive" .tar.xz)/kisuke"
+
       - name: Build and verify Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -140,6 +164,14 @@ jobs:
           overwrite: true
 
       - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: devlab-linux-x86_64-software-rendering.tar.xz
+          path: dist/devlab-linux-x86_64-software-rendering.tar.xz
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         with:
           name: devlab-windows-x86_64-setup.exe
@@ -173,7 +205,7 @@ jobs:
         run: |
           shopt -s nullglob
           assets=(dist/devlab-*)
-          test "${#assets[@]}" -eq 5
+          test "${#assets[@]}" -eq 6
           (cd dist && sha256sum -- devlab-* > SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" dist/devlab-linux-* dist/devlab-macos-* \
             'dist/devlab-windows-x86_64-setup.exe#Kisuke for Windows x64 (Installer)' \

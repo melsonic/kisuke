@@ -9,6 +9,7 @@ Start Docker with Linux containers. Choose a download from GitHub Releases.
 - **Windows x64 installer** — Run `devlab-windows-x86_64-setup.exe`, then open **Kisuke** from the Start menu. Setup installs for the current user and adds Kisuke to Windows Installed Apps.
 - **Windows x64 portable** — Double-click `devlab-windows-x86_64.exe` directly from any writable folder. Windows saves progress and preferences in the same user profile as the installed app.
 - **Linux and macOS** — Run the standalone binary for your platform or run `sh ./install.sh OWNER/REPO` and launch Kisuke from the path the script prints. Replace `OWNER/REPO` with the repository name.
+- **Linux x86-64 with CPU rendering** — Extract `devlab-linux-x86_64-software-rendering.tar.xz` and run `./kisuke` from the extracted folder. This download includes Mesa Lavapipe for systems without a working Vulkan driver. It requires a Linux desktop session and glibc 2.35 or newer.
 
 Both Windows downloads open Kisuke without a console window. The PowerShell installer (`.\install.ps1 -Repository OWNER/REPO`) is also available for scripted installs. Kisuke checks for updates on startup and prompts you to reopen when an update is ready.
 
