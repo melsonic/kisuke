@@ -14,7 +14,15 @@ copy_library() {
     local library=$1 destination=$2
     local soname=${library##*/} owner
     cp -L "$library" "$destination/$soname"
-    owner=$(dpkg-query -S "*/$soname" | awk -F ': ' 'NR == 1 {print $1}')
+    # ldd and dpkg can disagree on whether a library path starts with /usr.
+    if ! owner=$(dpkg-query -S "$library" 2>/dev/null); then
+        case "$library" in
+            /lib/*) owner=$(dpkg-query -S "/usr$library") ;;
+            /usr/lib/*) owner=$(dpkg-query -S "${library#/usr}") ;;
+            *) echo "No system package owns $library" >&2; return 1 ;;
+        esac
+    fi
+    owner=${owner%%: *}
     owner=${owner%%:*}
     cp "/usr/share/doc/$owner/copyright" "$bundle/licenses/$owner.txt"
 }
